@@ -2,6 +2,8 @@
 
 The package smoke check currently verifies that Canopy installs and imports on a CPU without data. The remaining checks describe the evidence to add as each stage is implemented. See [the root README](../README.md#development-setup) for commands.
 
+The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest. Each check is visible by name in CI. These checks should stay runnable without a dataset or GPU; hardware-dependent measurements belong in the experiment workflows below.
+
 | Question | Useful evidence |
 | --- | --- |
 | Do the masks line up? | Use small known geometries to check the pixel grid and nodata rules, then inspect imagery, polygons, and masks together on representative tiles. A synthetic fixture and an overlay answer different questions. |
