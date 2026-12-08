@@ -1,8 +1,27 @@
-# Instance Segmentation of Buildings in Satellite Imagery
-These notebooks take a GeoTIFF satellite image and a GeoJSON file containing building footprints and trains a U-Net model to segment the buildings in the image. The model is then used to predict the building footprints when given tiles from a new satellite image.
+# Rooftop Segmentation from Aerial Imagery
 
-## Pre-processing
-The first notebook, `preprocessing.ipynb`, takes a GeoTIFF satellite image and a GeoJSON file containing building footprints and creates training and validation datasets made up of image tiles and corresponding 3 channel RBG Footprint, Boundary, Contact (FCB) masks. The FCB masks are used to train the model to segment the buildings in the image. This is done by drawing the training and validation polygon areas using `geojson.io`, and then using `supermercado` from a bash terminal to convert these areas into a collection of square tile polygons. `rio-tiler` and `rasterio` are used to get the building outline polygons within each tile polygon and `solaris` is used to burn FCB masks from these tiles. The tiles and masks are then saved as PNG files using a naming convention that allows the tiles and masks to be matched up later.
+An applied computer vision project on rooftop segmentation. The original experiment fine-tuned a ResNet34-backed U-Net on an AWS EC2 GPU using PyTorch and fastai, with progressive resizing and weighted focal loss. The current repository includes the original notebooks and 82 manually annotated image tiles from Limehouse, London.
 
-## Training
-The second notebook, `training.ipynb`, takes the training and validation datasets created in the first notebook and uses transfer learning to train a U-Net model to segment the buildings in the image. The model is trained on a remote GPU using the `fastai` library, which is built on top of `PyTorch`. AWS EC2 is used to create a remote Linux VM which is accessed using SSH.
+## Export binary rooftop labels
+
+From the repository root, using Python 3.9 or newer:
+
+```sh
+python -m pip install Pillow
+python export_roof_masks.py data/masks/s1024_z19/train data/images/s1024_z19/train data/binary-roof-masks
+```
+
+The exporter pairs each LabelMe JSON file with its source PNG and checks the image dimensions. It draws the `roof` polygons in the original pixel grid, producing 82 single-channel 1024 × 1024 PNGs (`0` for background, `255` for roof). Three masks have no `roof` polygons. The `edge` and `facade` annotations are excluded from this binary task. The exporter needs no map API calls or GPU. This is a semantic segmentation dataset: touching roofs may merge in the mask.
+
+The committed annotations are all in the historical `train` folder; the repository does not contain a labelled validation set for these tiles. Before reporting model scores, hold out a geographically distinct area and check annotation coverage and visual alignment.
+
+## Original experiments
+
+- [`preprocessing.ipynb`](preprocessing.ipynb) downloads OpenStreetMap footprints and matches them to satellite tiles. It experiments with shifting footprints to match Canny-derived image contours and saves diagnostic overlays. The [OpenStreetMap reference image](public/Limehouse_OSM_Screenshot.png) shows the study area.
+- [`training.ipynb`](training.ipynb) records a separate four-class pixel segmentation run (background, footprint, boundary and contact) on 256 × 256 inputs. It expects a dataset that the current preprocessing notebook does not produce. The binary masks above are for a new baseline and are not drop-in inputs for that notebook.
+
+### What the alignment experiment showed
+
+- The saved Canny overlay for tile `262087_174314_19` captures road markings, kerbs and roof features alongside actual building outlines. The translation result for `262094_174323_19` hits the search limit on the vertical axis and still visibly misses some roofs. A single shift per tile cannot account for all differences between mapped ground footprints and visible rooftops.
+- The alignment loss subtracts two `uint8` masks before taking the absolute value. Negative differences wrap around, so mismatches in opposite directions receive different penalties. The affine code also derives pixel coordinates from geographic bounds even though the satellite tiles use a Web Mercator grid; its width and height arguments are reversed, which square tiles hide. A future geospatial baseline should use the imagery's CRS and affine transform directly.
+- The training notebook counts class frequencies by each value's position in the unique-values array rather than by class ID, so absent classes can misattribute pixel counts. Its reported accuracy excludes background targets and therefore does not measure false positives on background. Use foreground IoU and Dice on a spatial holdout for the next comparison.
