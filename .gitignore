@@ -5,3 +5,11 @@ cache/*
 *.tif
 .env
 data/binary-roof-masks/
+.venv/
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+build/
+dist/
+/data/spacenet/
+/runs/
