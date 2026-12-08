@@ -4,7 +4,32 @@ Canopy is a building footprint segmentation project with a roadmap for area-base
 
 The original rooftop experiment fine-tuned a ResNet34-backed U-Net on an AWS EC2 GPU using PyTorch and fastai, with progressive resizing and weighted focal loss. This repository includes the original notebooks and 82 manually annotated image tiles from Limehouse, London.
 
-## Export binary rooftop labels
+## Development setup
+
+Use uv 0.13 or newer. The project uses Python 3.15; uv can install it if needed.
+
+```sh
+uv python install 3.15
+uv sync --locked
+uv run --locked python -c 'import canopy_geo'
+uv run --locked python -m unittest discover -s tests -v
+uv build
+```
+
+The GitHub project is **Canopy**. The Python distribution is named `canopy-geo` and imported as `canopy_geo` to distinguish it from an unrelated Python project named `canopy`.
+
+- `src/canopy_geo/`: reusable data preparation, training, evaluation and visualisation code as those features are implemented.
+- `tests/`: package and workflow tests. The current smoke test needs no dataset or GPU.
+- `notebooks/`: interactive development notebooks that import the same package code as the CLI. The original experiment is in `notebooks/legacy/`.
+
+For interactive notebook work, launch JupyterLab from the repository root:
+
+```sh
+uv sync --locked --extra notebooks
+uv run --locked --extra notebooks jupyter lab
+```
+
+## Export binary rooftop labels (Limehouse experiment)
 
 From the repository root, using Python 3.9 or newer:
 
@@ -19,8 +44,10 @@ The committed annotations are all in the historical `train` folder; the reposito
 
 ## Original experiments
 
-- [`preprocessing.ipynb`](preprocessing.ipynb) downloads OpenStreetMap footprints and matches them to satellite tiles. It experiments with shifting footprints to match Canny-derived image contours and saves diagnostic overlays. The [OpenStreetMap reference image](public/Limehouse_OSM_Screenshot.png) shows the study area.
-- [`training.ipynb`](training.ipynb) records a separate four-class pixel segmentation run (background, footprint, boundary and contact) on 256 × 256 inputs. It expects a dataset that the current preprocessing notebook does not produce. The binary masks above are for a new baseline and are not drop-in inputs for that notebook.
+The original notebooks and their environment files are preserved in [`notebooks/legacy/`](notebooks/legacy/). Those environment files describe the historical experiment. The notebooks are kept for reference and were not ported to Python 3.15. Their code assumes the notebook kernel's working directory is the repository root.
+
+- [`preprocessing.ipynb`](notebooks/legacy/preprocessing.ipynb) downloads OpenStreetMap footprints and matches them to satellite tiles. It experiments with shifting footprints to match Canny-derived image contours and saves diagnostic overlays. The [OpenStreetMap reference image](public/Limehouse_OSM_Screenshot.png) shows the study area.
+- [`training.ipynb`](notebooks/legacy/training.ipynb) records a separate four-class pixel segmentation run (background, footprint, boundary and contact) on 256 × 256 inputs. It expects a dataset that the current preprocessing notebook does not produce. The binary masks above are not drop-in inputs for that notebook.
 
 ### What the alignment experiment showed
 
