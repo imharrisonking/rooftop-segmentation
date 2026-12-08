@@ -97,7 +97,13 @@ The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet nami
 
 Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Tests use synthetic projected GeoTIFF and GeoJSON fixtures, so the checks suite doesn't download SpaceNet.
 
-Synthetic fixtures cover the edge cases in CI. The initial real-data run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
+Run the optional real-data integration check after fetching the four-tile subset:
+
+```sh
+uv run --locked pytest -m integration tests/test_spacenet2_integration.py -v
+```
+
+Synthetic fixtures cover the edge cases in CI; the integration test checks actual SpaceNet filenames, CRS and label alignment locally. The initial real-data run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
 
 ## Releases
 

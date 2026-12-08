@@ -34,3 +34,6 @@ module-name = "canopy"
 
 [tool.ruff]
 extend-exclude = [".worktrees", "notebooks/legacy"]
+
+[tool.pytest.ini_options]
+markers = ["integration: requires a locally downloaded SpaceNet smoke subset"]

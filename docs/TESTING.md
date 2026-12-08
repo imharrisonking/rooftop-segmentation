@@ -1,6 +1,6 @@
 # Testing and evidence
 
-The package smoke check currently verifies that Canopy installs and imports on a CPU without data. The remaining checks describe the evidence to add as each stage is implemented. See [the root README](../README.md#development-setup) for commands.
+The fast suite verifies package import and deterministic geospatial behaviour using synthetic fixtures. An optional `integration`-marked test exercises the real Paris SpaceNet files when the small subset described in the [README](../README.md#prepare-a-spacenet-2-snapshot) exists locally. Without those files, pytest reports that one test as skipped; CI does not download the dataset. The remaining checks describe evidence to add as each stage is implemented.
 
 The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest. Each check is visible by name in CI. These checks should stay runnable without a dataset or GPU; hardware-dependent measurements belong in the experiment workflows below.
 
