@@ -1,30 +1,59 @@
 # Canopy architecture
 
-Canopy is an installable Python project with interactive notebooks alongside it. The current repository contains the package scaffold and a historical Limehouse rooftop experiment. The SpaceNet 2 and solar PV stages below describe the planned workflow.
+Canopy is an installable Python project with a historical Limehouse rooftop experiment. The SpaceNet 2 and solar PV stages below describe the **planned** workflow. The first milestone is a reproducible single-GPU baseline; model comparison, public model distribution and two-node training build on it.
 
 ## How the stages fit
 
-```text
-Imagery + reference polygons → aligned masks + spatial split
-                                      ↓
-                           trained segmentation model
-                                      ↓
-New imagery → georeferenced mask → predicted footprint polygons
-                                              ↓
-Reference or predicted footprints + PV assumptions → screening estimates
+```mermaid
+flowchart TD
+    source["SpaceNet 2 imagery and reference polygons"] --> prepare["Prepare data · Canopy CLI · Mac or AWS"]
+    prepare --> dataset["Versioned snapshot: tiles, masks, manifest and spatial splits"]
+    prepare --> inspect["Split map and mask overlays · saved figures and one notebook"]
+
+    config["Versioned experiment config"] --> train["Train · Canopy CLI · local smoke run or one AWS GPU"]
+    dataset --> train
+    train --> run["Run folder: resolved config, logs, best model and resume checkpoint"]
+    run --> evaluate["Evaluate saved model · Canopy CLI"]
+    dataset --> evaluate
+    evaluate --> report["Markdown report: metrics, prediction galleries and model comparison"]
+
+    run -->|AWS run outputs| storage["Private S3"]
+    dataset -. optional cache .-> storage
+    distributed["Later: same entry point · Docker · two AWS nodes"] -.-> train
+
+    evaluate --> bundle["Reviewed weights, inference settings and model card"]
+    bundle --> release["GitHub Release asset"]
+    release --> infer["Local Canopy inference CLI"]
+    run -->|Local model and inference settings| infer
+    imagery["Input GeoTIFF"] --> infer
+    infer --> footprints["Georeferenced mask and footprint polygons"]
+    footprints --> solar["Area-based solar PV screening"]
 ```
 
-| Stage | What it hands to the next stage |
+## The portable run
+
+The first milestone uses a native `uv` environment on both Mac and AWS. Use the same preparation, training and evaluation commands with different amounts of data: a small labelled subset for a CPU smoke run, and a versioned snapshot for the AWS single-GPU baseline. The training command takes a local manifest, a versioned experiment config and an explicit device choice. It should report a missing requested device rather than silently switching to CPU.
+
+For the first full run, download SpaceNet onto the AWS instance and prepare the dataset there. Training reads the prepared files from that machine's disk. Use private S3 to preserve AWS checkpoints and results. Cache the prepared snapshot in S3 when other instances need to reuse it. The training loop itself has no storage-service dependency.
+
+| Stage | What it saves or hands to the next stage |
 | --- | --- |
-| Data preparation | Paired tiles and masks with a manifest identifying location, labels, and split. |
-| Training and evaluation | A checkpoint and a run record explaining which split, settings, and metrics produced it. |
-| Inference | A mask on the imagery's grid plus footprint polygons with known coordinates. |
-| Solar PV screening | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
+| [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | Paired tiles and masks with a relocatable manifest identifying the source, preparation settings, snapshot, and spatial split. Save a split map and sample overlays. One notebook uses the same package helpers for interactive tile inspection. |
+| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | One run directory with dataset snapshot, resolved config, source revision, seed, environment, and training history. Save the model selected on validation separately from the latest resumable checkpoint, which includes optimiser state and training progress. Periodically preserve the resume checkpoint for AWS runs. |
+| [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | A separate command takes a saved checkpoint and manifest and generates metrics and prediction galleries without retraining. Rank candidates by foreground IoU; use precision, recall, and paired examples to explain errors, and report latency and memory as trade-offs. The default deliverable is a Markdown report with saved figures. |
+| [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
+| [Solar PV screening](https://github.com/imharrisonking/canopy/issues/9) | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
+
+## Scaling the training job
+
+[Single-GPU profiling](https://github.com/imharrisonking/canopy/issues/5) establishes what limits the baseline. The [two-node experiment](https://github.com/imharrisonking/canopy/issues/12) then reuses the training entry point and dataset snapshot. Run the same Linux/CUDA container on two temporary AWS instances with one GPU each. Workers partition the samples and synchronise updates; one designated worker writes the shared run record and checkpoint. Restart both workers from a saved checkpoint and compare quality and throughput with the one-GPU run at the same effective batch size and training budget.
+
+The first workflows use a checked-in run recipe and versioned configs. Distributed worker coordination is separate from scheduling the whole workflow. Revisit workflow schedulers, hosted experiment tracking, or an inference service when there is a concrete operational need.
 
 ## Why these boundaries matter
 
 - **Geography stays attached to outputs.** A visually plausible mask is useful only if it aligns with the source image; a polygon needs known coordinates before it can support an area calculation.
 - **Screening accepts reference or predicted footprints.** Running the same calculation on both exposes the effect of segmentation error separately from PV assumptions.
-- **Notebooks are a view into the workflow.** Reusable code belongs in [`src/canopy/`](../src/canopy/). The [notebooks](../notebooks/README.md) inspect the same manifests, predictions, and plots as normal project runs.
+- **Notebooks are a view into the workflow.** Reusable code belongs in [`src/canopy/`](../src/canopy/). The [data-inspection notebook](../notebooks/README.md) uses the same manifests and plotting functions as the CLI; other stages use saved figures and Markdown by default.
 
 See [Building footprints](core/FOOTPRINTS.md) and [Solar PV screening](core/SOLAR_PV.md) for the domain rules behind these handoffs.
