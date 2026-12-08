@@ -103,7 +103,7 @@ Run the real-data smoke check after fetching the four-tile subset:
 uv run --locked pytest -m integration tests/test_spacenet2_integration.py -v
 ```
 
-Synthetic fixtures cover the edge cases in CI; the integration test checks actual SpaceNet filenames, CRS and label alignment locally. The initial real-data run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
+The smoke test checks actual SpaceNet filenames, source checksums, CRS, expected annotation and rasterized-pixel counts, and output alignment. CI fetches these four pairs; local pytest uses the ignored cached copy. The initial run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
 
 ## Releases
 
