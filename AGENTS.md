@@ -1,5 +1,11 @@
 # Canopy contributor guide
 
+## Project manual
+
+- Start at [docs/CONTENTS.md](docs/CONTENTS.md). Read the project-wide and domain pages relevant to the change, then any `AGENTS.md` files along the path you are editing.
+- Update the affected manual page in the same change when code changes a domain concept, an assumption, a boundary between stages, or how work is validated. Keep planned behaviour clearly labelled. Update `docs/CONTENTS.md` when a manual page is added, moved or removed.
+- Add a nested `AGENTS.md` when a directory needs rules beyond its parent guide, and a local `README.md` when readers need orientation or entry points. Nested guides inherit parent rules; link to the canonical manual instead of repeating it.
+
 ## Build and validate
 
 - Use Python 3.15 (see `.python-version`) and uv 0.13 or newer. Run `uv sync --locked` from the repository root.
@@ -9,8 +15,7 @@
 ## Project layout
 
 - Put reusable code under `src/canopy/` and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
-- Keep development notebooks under `notebooks/`, outside the package. Import data preparation and plotting functions from the package so notebook and CLI results use the same logic.
-- Preserve the original Limehouse experiment and its environment files under `notebooks/legacy/`. Keep downloaded datasets, model checkpoints and run outputs out of Git.
+- Keep development notebooks outside the package; see [the notebook guide](notebooks/AGENTS.md). Keep downloaded datasets, model checkpoints and run outputs out of Git.
 
 ## Branches, commits and versions
 

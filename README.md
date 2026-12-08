@@ -4,6 +4,8 @@ Canopy is a building footprint segmentation project with a roadmap for area-base
 
 The original rooftop experiment fine-tuned a ResNet34-backed U-Net on an AWS EC2 GPU using PyTorch and fastai, with progressive resizing and weighted focal loss. This repository includes the original notebooks and 82 manually annotated image tiles from Limehouse, London.
 
+See the [project manual](docs/CONTENTS.md) for how the domains fit together, how results are validated, and where to work next.
+
 ## Development setup
 
 Use uv 0.13 or newer. The project uses Python 3.15; uv can install it if needed.
