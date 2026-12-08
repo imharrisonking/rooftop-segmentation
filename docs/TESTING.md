@@ -1,6 +1,6 @@
 # Testing and evidence
 
-The fast suite verifies package import and runs a real SpaceNet 2 Paris smoke test. CI fetches four checksum-pinned image/label pairs (about 10 MB) from the official S3 object paths before pytest. Local runs use the same pairs described in the [README](../README.md#prepare-a-spacenet-2-snapshot); if they are absent, the integration test skips with instructions. Do not replace real geospatial end-to-end coverage with invented image/label fixtures. Use small pure-logic unit checks only where real inputs cannot exercise the behavior safely or deterministically, and document why.
+The fast suite verifies package import and runs a real SpaceNet 2 Paris smoke test from the attributed fixture in `tests/fixtures/spacenet2/`. CI and local runs use the same checksum-pinned image/label pairs without downloading data. Do not replace real geospatial end-to-end coverage with invented image/label fixtures. Use small pure-logic unit checks only where real inputs cannot exercise the behavior safely or deterministically, and document why.
 
 The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest. Each check is visible by name in CI. Ruff checks need no dataset or GPU; pytest uses the small real SpaceNet subset and has no GPU requirement. Hardware-dependent measurements belong in the experiment workflows below.
 

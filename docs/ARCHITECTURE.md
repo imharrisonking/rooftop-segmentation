@@ -61,7 +61,8 @@ canopy/
 │   ├── visualisation/         split maps, overlays and prediction galleries
 │   └── solar/                 area-based PV screening
 ├── configs/experiments/       versioned experiment configs
-├── tests/                     smoke tests and small, synthetic fixtures
+├── tests/                     package checks and attributed real-data smoke fixture
+│   └── fixtures/spacenet2/    small CC BY-SA 4.0 sample with provenance/checksums
 ├── notebooks/                 one planned data-inspection notebook
 │   └── legacy/                original Limehouse experiment and its environment files
 ├── docs/                      project manual and, later, selected results write-ups

@@ -45,44 +45,27 @@ uv run --locked --extra notebooks jupyter lab
 
 `canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the configurable guard band are reported and omitted.
 
-SpaceNet 2's official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; the dataset is CC BY-SA 4.0. For the initial smoke run, fetch a few individual image/label pairs directly from the public S3 object paths rather than downloading that archive:
+## Real SpaceNet smoke fixture
+
+The repository includes four real Paris image/label pairs (about 9.8 MB compressed) in [`tests/fixtures/spacenet2/paris-tiny/smoke-data.zip`](tests/fixtures/spacenet2/paris-tiny/README.md). Their source URLs, SHA-256 checksums, attribution, and CC BY-SA 4.0 license are recorded alongside them. CI and local pytest use this fixture offline; tests do not fetch SpaceNet at runtime.
+
+To inspect the prepared snapshot yourself without downloading the full archive, extract the fixture and run the CLI:
 
 ```sh
-root=data/raw-inputs/spacenet2/paris-tiny
-base=https://spacenet-dataset.s3.amazonaws.com/spacenet/SN2_buildings/train/AOI_3_Paris
-mkdir -p "$root/PS-RGB" "$root/geojson_buildings"
-for id in 100 300 1000 1648; do
-  image="SN2_buildings_train_AOI_3_Paris_PS-RGB_img${id}.tif"
-  labels="SN2_buildings_train_AOI_3_Paris_geojson_buildings_img${id}.geojson"
-  curl --fail --location "$base/PS-RGB/$image" --output "$root/PS-RGB/$image"
-  curl --fail --location "$base/geojson_buildings/$labels" --output "$root/geojson_buildings/$labels"
-done
-
+python -m zipfile -e tests/fixtures/spacenet2/paris-tiny/smoke-data.zip \
+  data/raw-inputs/spacenet2/paris-tiny
 uv run --locked canopy prepare-spacenet2 \
   --aoi AOI_3_Paris \
-  --images-dir "$root/PS-RGB" \
-  --labels-dir "$root/geojson_buildings" \
+  --images-dir data/raw-inputs/spacenet2/paris-tiny/PS-RGB \
+  --labels-dir data/raw-inputs/spacenet2/paris-tiny/geojson_buildings \
   --output-dir data/spacenet/prepared/paris-tiny-smoke
 ```
 
-Those four image/label pairs are roughly 10 MB and cover three 5 km spatial blocks, enough for a real-data pairing, reprojection, mask and visualization smoke test. They are **not** enough for model evaluation. The initial implementation has been run on these real Paris tiles; full-AOI inspection of the split and failure cases remains before calling the dataset benchmark-ready.
+The four tiles cover three 5 km spatial blocks (one train, one test, two validation). They exercise real file pairing, reprojection, mask generation, spatial splitting, and saved visualizations; they are **not** enough for model evaluation.
 
-With the current default block assignment, the four-tile smoke snapshot contains one training tile, one test tile, and two validation tiles. This verifies the pipeline and visuals only; do not train or report model metrics from this tiny sample.
+## Prepare a larger SpaceNet 2 snapshot
 
-For a complete training snapshot, SpaceNet publishes the full archive. SpaceNet's download page notes an AWS account is required for the advertised dataset download. To download that full Paris archive:
-
-```sh
-mkdir -p data/raw-inputs/spacenet2
-aws s3 cp \
-  s3://spacenet-dataset/spacenet/SN2_buildings/tarballs/SN2_buildings_train_AOI_3_Paris.tar.gz \
-  data/raw-inputs/spacenet2/
-tar -xzf data/raw-inputs/spacenet2/SN2_buildings_train_AOI_3_Paris.tar.gz \
-  -C data/raw-inputs/spacenet2/
-```
-
-Then point the command at the extracted 3-band RGB imagery and `geojson/buildings` directories:
-
-Then point the command at the extracted 3-band RGB imagery and `geojson/buildings` directories:
+The official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; its download page notes an AWS account is required for the advertised full archive download. After extracting it, point the command at the 3-band RGB imagery and `geojson/buildings` directories:
 
 ```sh
 uv run --locked canopy prepare-spacenet2 \
@@ -93,17 +76,9 @@ uv run --locked canopy prepare-spacenet2 \
   --max-tiles 30
 ```
 
-The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` selects a deterministic, spatially stratified subset from indexed inputs; it limits snapshot preparation, not a tarball download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
+The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
 
-Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. CI fetches the four checksum-pinned real tiles before tests; it does not download the full SpaceNet archive.
-
-Run the real-data smoke check after fetching the four-tile subset:
-
-```sh
-uv run --locked pytest -m integration tests/test_spacenet2_integration.py -v
-```
-
-The smoke test checks actual SpaceNet filenames, source checksums, CRS, expected annotation and rasterized-pixel counts, and output alignment. CI fetches these four pairs; local pytest uses the ignored cached copy. The initial run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
+Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review the saved map and label gallery on a larger AOI subset before treating the default split as suitable for model benchmarking.
 
 ## Releases
 

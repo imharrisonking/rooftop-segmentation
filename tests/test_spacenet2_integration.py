@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -28,17 +29,30 @@ EXPECTED_SPLITS = {100: "train", 300: "test", 1000: "validation", 1648: "validat
 
 @pytest.mark.integration
 def test_real_spacenet2_smoke_subset(tmp_path):
-    source_root = Path(
-        os.environ.get(
-            "CANOPY_SPACENET_SMOKE_DIR", "data/raw-inputs/spacenet2/paris-tiny"
+    external_root = os.environ.get("CANOPY_SPACENET_SMOKE_DIR")
+    if external_root:
+        source_root = Path(external_root)
+    else:
+        archive_path = (
+            Path(__file__).parent
+            / "fixtures"
+            / "spacenet2"
+            / "paris-tiny"
+            / "smoke-data.zip"
         )
-    )
+        source_root = tmp_path / "spacenet2-paris-smoke"
+        with ZipFile(archive_path) as archive:
+            root = source_root.resolve()
+            for member in archive.infolist():
+                assert (source_root / member.filename).resolve().is_relative_to(root)
+            archive.extractall(source_root)
+
     images_dir = source_root / "PS-RGB"
     labels_dir = source_root / "geojson_buildings"
     if not images_dir.is_dir() or not labels_dir.is_dir():
-        pytest.skip(
-            "Fetch the small Paris subset described in README.md or set "
-            "CANOPY_SPACENET_SMOKE_DIR to its root"
+        pytest.fail(
+            "The SpaceNet smoke fixture is incomplete. See "
+            "tests/fixtures/spacenet2/paris-tiny/README.md"
         )
 
     for relative_path, expected_sha256 in SMOKE_SAMPLE_SHA256.items():

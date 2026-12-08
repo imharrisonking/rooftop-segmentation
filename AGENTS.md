@@ -17,7 +17,7 @@
 
 - Put reusable code under `src/canopy/` and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
 - See the [proposed repository layout](docs/ARCHITECTURE.md#proposed-repository-layout) before adding a new workflow or directory. Create directories as their first real contents land.
-- Keep development notebooks outside the package; see [the notebook guide](notebooks/AGENTS.md). Keep downloaded datasets, model checkpoints and run outputs out of Git.
+- Keep development notebooks outside the package; see [the notebook guide](notebooks/AGENTS.md). Keep downloaded datasets, model checkpoints and run outputs out of Git. The only dataset exception is the small, attributed and license-documented real-data smoke fixture under `tests/fixtures/`; update its provenance/checksums if it changes.
 
 ## Branches, commits and versions
 

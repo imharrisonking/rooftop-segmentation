@@ -23,18 +23,5 @@ jobs:
         run: uv run --locked ruff format --check .
       - name: Ruff linting
         run: uv run --locked ruff check .
-      - name: Download real SpaceNet 2 smoke tiles
-        run: |
-          root=data/raw-inputs/spacenet2/paris-tiny
-          base=https://spacenet-dataset.s3.amazonaws.com/spacenet/SN2_buildings/train/AOI_3_Paris
-          mkdir -p "$root/PS-RGB" "$root/geojson_buildings"
-          for id in 100 300 1000 1648; do
-            image="SN2_buildings_train_AOI_3_Paris_PS-RGB_img${id}.tif"
-            labels="SN2_buildings_train_AOI_3_Paris_geojson_buildings_img${id}.geojson"
-            curl --fail --location --retry 3 --silent --show-error \
-              "$base/PS-RGB/$image" --output "$root/PS-RGB/$image"
-            curl --fail --location --retry 3 --silent --show-error \
-              "$base/geojson_buildings/$labels" --output "$root/geojson_buildings/$labels"
-          done
       - name: Run pytest
         run: uv run --locked pytest tests
