@@ -41,6 +41,40 @@ uv sync --locked --extra notebooks
 uv run --locked --extra notebooks jupyter lab
 ```
 
+## Prepare a SpaceNet 2 snapshot
+
+`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the configurable guard band are reported and omitted.
+
+SpaceNet 2's official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; the dataset is CC BY-SA 4.0. Download and extract the archive locally:
+
+```sh
+mkdir -p data/raw-inputs/spacenet2
+aws s3 cp \
+  s3://spacenet-dataset/spacenet/SN2_buildings/tarballs/SN2_buildings_train_AOI_3_Paris.tar.gz \
+  data/raw-inputs/spacenet2/
+tar -xzf data/raw-inputs/spacenet2/SN2_buildings_train_AOI_3_Paris.tar.gz \
+  -C data/raw-inputs/spacenet2/
+```
+
+SpaceNet notes that an AWS account is required to download its public S3 dataset. This command downloads the full archive; the preparation command's `--max-tiles` only limits the derived snapshot.
+
+Then point the command at the extracted 3-band RGB imagery and `geojson/buildings` directories:
+
+```sh
+uv run --locked canopy prepare-spacenet2 \
+  --aoi AOI_3_Paris \
+  --images-dir /path/to/AOI_3_Paris_Train/PS-RGB \
+  --labels-dir /path/to/AOI_3_Paris_Train/geojson/buildings \
+  --output-dir data/spacenet/prepared/paris-train-v1 \
+  --max-tiles 30
+```
+
+The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` selects a deterministic, split-stratified subset from the indexed inputs; it limits snapshot preparation, not the source archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a projected metre-based CRS and have exactly three bands. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
+
+Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Tests use synthetic projected GeoTIFF and GeoJSON fixtures, so the checks suite doesn't download SpaceNet.
+
+The initial implementation is verified on synthetic fixtures only. Review the saved map and label gallery on real Paris tiles before treating the default spatial blocks and guard band as suitable for model benchmarking.
+
 ## Releases
 
 [Release Please](https://github.com/googleapis/release-please) reads Conventional Commits on `main` and opens or updates a release PR with the changelog and version changes. Review and merge that PR to publish a `vMAJOR.MINOR.PATCH` tag and a [GitHub Release](https://github.com/imharrisonking/canopy/releases). This workflow publishes to GitHub only.
