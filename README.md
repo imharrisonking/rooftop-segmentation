@@ -29,6 +29,12 @@ uv sync --locked --extra notebooks
 uv run --locked --extra notebooks jupyter lab
 ```
 
+## Releases
+
+[Release Please](https://github.com/googleapis/release-please) reads Conventional Commits on `main` and opens or updates a release PR with the changelog and version changes. Review and merge that PR to publish a `vMAJOR.MINOR.PATCH` tag and a [GitHub Release](https://github.com/imharrisonking/canopy/releases). This workflow publishes to GitHub only.
+
+The workflow uses the repository's built-in token. GitHub's **Allow GitHub Actions to create and approve pull requests** setting must be enabled under **Settings → Actions → General** for it to open release PRs.
+
 ## Export binary rooftop labels (Limehouse experiment)
 
 From the repository root, using Python 3.9 or newer:
