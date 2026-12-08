@@ -1,6 +1,8 @@
-# Rooftop Segmentation from Aerial Imagery
+# Canopy
 
-An applied computer vision project on rooftop segmentation. The original experiment fine-tuned a ResNet34-backed U-Net on an AWS EC2 GPU using PyTorch and fastai, with progressive resizing and weighted focal loss. The current repository includes the original notebooks and 82 manually annotated image tiles from Limehouse, London.
+Canopy is a building footprint segmentation project with a roadmap for area-based solar PV screening. The next phase uses [SpaceNet 2 for footprint segmentation](https://github.com/imharrisonking/canopy/issues/2), followed by a [solar PV screening pilot](https://github.com/imharrisonking/canopy/issues/9).
+
+The original rooftop experiment fine-tuned a ResNet34-backed U-Net on an AWS EC2 GPU using PyTorch and fastai, with progressive resizing and weighted focal loss. This repository includes the original notebooks and 82 manually annotated image tiles from Limehouse, London.
 
 ## Export binary rooftop labels
 
