@@ -8,7 +8,7 @@
 
 ## Project layout
 
-- Put reusable code under `src/canopy_geo/` and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
+- Put reusable code under `src/canopy/` and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
 - Keep development notebooks under `notebooks/`, outside the package. Import data preparation and plotting functions from the package so notebook and CLI results use the same logic.
 - Preserve the original Limehouse experiment and its environment files under `notebooks/legacy/`. Keep downloaded datasets, model checkpoints and run outputs out of Git.
 
