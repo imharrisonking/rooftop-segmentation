@@ -1,12 +1,12 @@
 # Testing and evidence
 
-The fast suite verifies package import and deterministic geospatial behaviour using synthetic fixtures. An optional `integration`-marked test exercises the real Paris SpaceNet files when the small subset described in the [README](../README.md#prepare-a-spacenet-2-snapshot) exists locally. Without those files, pytest reports that one test as skipped; CI does not download the dataset. The remaining checks describe evidence to add as each stage is implemented.
+The fast suite verifies package import and runs a real SpaceNet 2 Paris smoke test. CI fetches four checksum-pinned image/label pairs (about 10 MB) from the official S3 object paths before pytest. Local runs use the same pairs described in the [README](../README.md#prepare-a-spacenet-2-snapshot); if they are absent, the integration test skips with instructions. Do not replace real geospatial end-to-end coverage with invented image/label fixtures. Use small pure-logic unit checks only where real inputs cannot exercise the behavior safely or deterministically, and document why.
 
-The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest. Each check is visible by name in CI. These checks should stay runnable without a dataset or GPU; hardware-dependent measurements belong in the experiment workflows below.
+The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest. Each check is visible by name in CI. Ruff checks need no dataset or GPU; pytest uses the small real SpaceNet subset and has no GPU requirement. Hardware-dependent measurements belong in the experiment workflows below.
 
 | Question | Useful evidence |
 | --- | --- |
-| Do the masks line up? | Use synthetic GeoTIFF/GeoJSON pairs with known CRS, affine transform, polygon pixels, and nodata to check the rasterization contract. Then inspect real imagery, polygons, and masks together on representative tiles. A synthetic fixture and a SpaceNet overlay answer different questions. |
+| Do the masks line up? | Run the real SpaceNet smoke test and inspect image/mask/overlay galleries. The pinned sample includes real polygons with an explicit OGC:CRS84 declaration, EPSG:4326 RGB GeoTIFFs, known building counts, and expected rasterized foreground-pixel counts. |
 | Are the splits independent? | Check that each projected grid block occurs in exactly one split, and that tiles intersecting the configured guard band are excluded and recorded. Inspect the saved split map to review the resulting geography before training. |
 | Does the model generalise? | Choose checkpoints and thresholds on validation. Use the frozen test split for final comparisons. Rank by foreground IoU; show precision, recall and paired examples of false positives, false negatives and merged buildings. Record Dice as a secondary overlap metric if reported. |
 | Did a systems change help? | Compare runs on the same hardware and inputs, with repeated timings and a quality check. Report startup separately when it changes the interpretation. |

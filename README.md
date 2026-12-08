@@ -23,7 +23,7 @@ uv build
 The Python distribution is `canopy-geo` because `canopy` is already taken on PyPI. In Python, use `import canopy`.
 
 - `src/canopy/`: reusable data preparation, training, evaluation and visualisation code as those features are implemented.
-- `tests/`: package and workflow tests. The current smoke test needs no dataset or GPU.
+- `tests/`: package smoke test and real SpaceNet integration test. CI downloads a checksum-pinned 10 MB tile subset; no GPU or full dataset is required.
 - `notebooks/`: interactive development notebooks that import the same package code as the CLI. The original experiment is in `notebooks/legacy/`.
 
 Enable the repository's pre-commit hook once per clone:
@@ -95,9 +95,9 @@ uv run --locked canopy prepare-spacenet2 \
 
 The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` selects a deterministic, spatially stratified subset from indexed inputs; it limits snapshot preparation, not a tarball download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
 
-Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Tests use synthetic projected GeoTIFF and GeoJSON fixtures, so the checks suite doesn't download SpaceNet.
+Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. CI fetches the four checksum-pinned real tiles before tests; it does not download the full SpaceNet archive.
 
-Run the optional real-data integration check after fetching the four-tile subset:
+Run the real-data smoke check after fetching the four-tile subset:
 
 ```sh
 uv run --locked pytest -m integration tests/test_spacenet2_integration.py -v
