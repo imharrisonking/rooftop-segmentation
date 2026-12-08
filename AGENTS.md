@@ -9,7 +9,8 @@
 ## Build and validate
 
 - Use Python 3.15 (see `.python-version`) and uv 0.13 or newer. Run `uv sync --locked` from the repository root.
-- Run `uv run --locked python -m unittest discover -s tests -v` and `uv build` before opening a PR. The package smoke test must work without SpaceNet downloads or a GPU.
+- Run `./scripts/checks.sh` and `uv build` before opening a PR. The script uses the locked uv environment for Ruff formatting, Ruff linting and the test suite. The package smoke test must work without SpaceNet downloads or a GPU.
+- Enable the tracked pre-commit hook once per clone with `git config --local core.hooksPath .githooks`. The hook and `.github/workflows/checks.yml` both run `./scripts/checks.sh`; keep that script as the shared check entry point.
 - Install the optional notebook tools with `uv sync --locked --extra notebooks` and launch with `uv run --locked --extra notebooks jupyter lab`.
 
 ## Project layout

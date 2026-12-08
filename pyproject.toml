@@ -15,9 +15,15 @@ notebooks = ["jupyterlab>=4"]
 Repository = "https://github.com/imharrisonking/canopy"
 Issues = "https://github.com/imharrisonking/canopy/issues"
 
+[dependency-groups]
+dev = ["ruff"]
+
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "canopy"
+
+[tool.ruff]
+extend-exclude = [".worktrees", "notebooks/legacy"]

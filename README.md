@@ -14,7 +14,7 @@ Use uv 0.13 or newer. The project uses Python 3.15; uv can install it if needed.
 uv python install 3.15
 uv sync --locked
 uv run --locked python -c 'import canopy'
-uv run --locked python -m unittest discover -s tests -v
+./scripts/checks.sh
 uv build
 ```
 
@@ -23,6 +23,14 @@ The Python distribution is `canopy-geo` because `canopy` is already taken on PyP
 - `src/canopy/`: reusable data preparation, training, evaluation and visualisation code as those features are implemented.
 - `tests/`: package and workflow tests. The current smoke test needs no dataset or GPU.
 - `notebooks/`: interactive development notebooks that import the same package code as the CLI. The original experiment is in `notebooks/legacy/`.
+
+Enable the repository's pre-commit hook once per clone:
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The hook checks the working tree with Ruff formatting and linting, then runs the test suite. GitHub Actions runs the same checks on pull requests to `main` and pushes to `main`. Ruff leaves the historical notebooks in `notebooks/legacy/` untouched.
 
 For interactive notebook work, launch JupyterLab from the repository root:
 
