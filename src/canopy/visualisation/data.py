@@ -18,9 +18,7 @@ def _pyplot():
     return plt
 
 
-def render_split_map(
-    manifest: dict[str, Any], snapshot_dir: Path, output_path: Path
-) -> None:
+def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
     """Save a map of image tile bounds colored by their assigned split."""
     plt = _pyplot()
     colors = {"train": "#2d8a57", "validation": "#e2a72e", "test": "#bb4b4b"}
@@ -60,7 +58,7 @@ def render_split_map(
             )
         )
     for sample in manifest["samples"]:
-        left, bottom, right, top = _tile_bounds(snapshot_dir / sample["image"])
+        left, bottom, right, top = sample["bounds_m"]
         axis.add_patch(
             plt.Rectangle(
                 (left, bottom),
@@ -101,8 +99,8 @@ def render_split_map(
         )
     )
     axis.legend(handles=handles)
-    axis.set_aspect("equal", adjustable="datalim")
-    axis.set_xlabel(f"Easting ({manifest['crs']})")
+    axis.set_aspect("equal", adjustable="box")
+    axis.set_xlabel(f"Easting ({manifest['split_crs']})")
     axis.set_ylabel("Northing (m)")
     axis.set_title(
         f"{manifest['aoi']} spatial split · "
@@ -123,16 +121,6 @@ def render_split_map(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=160, bbox_inches="tight")
     plt.close(fig)
-
-
-def _tile_bounds(image_path: Path) -> tuple[float, float, float, float]:
-    with rasterio.open(image_path) as image:
-        return (
-            image.bounds.left,
-            image.bounds.bottom,
-            image.bounds.right,
-            image.bounds.top,
-        )
 
 
 def _display_rgb(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
@@ -195,28 +183,32 @@ def render_label_gallery(
             mask = mask_source.read(1)
         rgb = _display_rgb(image, valid)
         foreground = mask == 1
+        short_id = sample["tile_id"].rsplit("_", 1)[-1]
         image_axis.imshow(rgb)
-        image_axis.set_title(f"{sample['tile_id']} · {sample['split']} · image")
+        image_axis.set_title(f"{short_id} · {sample['split']} · RGB")
         mask_rgb = np.full((*foreground.shape, 3), 0.94, dtype=np.float32)
         mask_rgb[foreground] = (0.08, 0.55, 0.27)
         mask_rgb[mask == 255] = (0.55, 0.55, 0.55)
         mask_axis.imshow(mask_rgb)
         mask_axis.set_title(
-            f"reference mask · gray=nodata · {sample['annotation_count']} polygons · "
-            f"{sample['building_pixels']} foreground pixels"
+            f"mask · {sample['annotation_count']} polygons · "
+            f"{sample['building_pixels']:,} px"
         )
         overlay_axis.imshow(rgb)
         overlay_axis.imshow(
             np.ma.masked_where(~foreground, foreground), cmap="autumn", alpha=0.55
         )
-        overlay_axis.set_title("image + reference footprints")
+        overlay_axis.set_title("overlay · red=building")
         for axis in (image_axis, mask_axis, overlay_axis):
             axis.set_axis_off()
 
     fig.suptitle(
-        f"{manifest['aoi']} SpaceNet 2 label QA · {manifest['snapshot_id'][:12]}"
+        f"{manifest['aoi']} SpaceNet 2 label QA · green=building, gray=nodata · "
+        f"{manifest['snapshot_id'][:12]}",
+        y=0.995,
+        fontsize=11,
     )
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=160, bbox_inches="tight")
     plt.close(fig)

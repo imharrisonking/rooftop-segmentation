@@ -45,7 +45,31 @@ uv run --locked --extra notebooks jupyter lab
 
 `canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the configurable guard band are reported and omitted.
 
-SpaceNet 2's official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; the dataset is CC BY-SA 4.0. Download and extract the archive locally:
+SpaceNet 2's official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; the dataset is CC BY-SA 4.0. For the initial smoke run, fetch a few individual image/label pairs directly from the public S3 object paths rather than downloading that archive:
+
+```sh
+root=data/raw-inputs/spacenet2/paris-tiny
+base=https://spacenet-dataset.s3.amazonaws.com/spacenet/SN2_buildings/train/AOI_3_Paris
+mkdir -p "$root/PS-RGB" "$root/geojson_buildings"
+for id in 100 300 1000 1648; do
+  image="SN2_buildings_train_AOI_3_Paris_PS-RGB_img${id}.tif"
+  labels="SN2_buildings_train_AOI_3_Paris_geojson_buildings_img${id}.geojson"
+  curl --fail --location "$base/PS-RGB/$image" --output "$root/PS-RGB/$image"
+  curl --fail --location "$base/geojson_buildings/$labels" --output "$root/geojson_buildings/$labels"
+done
+
+uv run --locked canopy prepare-spacenet2 \
+  --aoi AOI_3_Paris \
+  --images-dir "$root/PS-RGB" \
+  --labels-dir "$root/geojson_buildings" \
+  --output-dir data/spacenet/prepared/paris-tiny-smoke
+```
+
+Those four image/label pairs are roughly 10 MB and cover three 5 km spatial blocks, enough for a real-data pairing, reprojection, mask and visualization smoke test. They are **not** enough for model evaluation. The initial implementation has been run on these real Paris tiles; full-AOI inspection of the split and failure cases remains before calling the dataset benchmark-ready.
+
+With the current default block assignment, the four-tile smoke snapshot contains one training tile, one test tile, and two validation tiles. This verifies the pipeline and visuals only; do not train or report model metrics from this tiny sample.
+
+For a complete training snapshot, SpaceNet publishes the full archive. SpaceNet's download page notes an AWS account is required for the advertised dataset download. To download that full Paris archive:
 
 ```sh
 mkdir -p data/raw-inputs/spacenet2
@@ -56,7 +80,7 @@ tar -xzf data/raw-inputs/spacenet2/SN2_buildings_train_AOI_3_Paris.tar.gz \
   -C data/raw-inputs/spacenet2/
 ```
 
-SpaceNet notes that an AWS account is required to download its public S3 dataset. This command downloads the full archive; the preparation command's `--max-tiles` only limits the derived snapshot.
+Then point the command at the extracted 3-band RGB imagery and `geojson/buildings` directories:
 
 Then point the command at the extracted 3-band RGB imagery and `geojson/buildings` directories:
 
@@ -69,11 +93,11 @@ uv run --locked canopy prepare-spacenet2 \
   --max-tiles 30
 ```
 
-The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` selects a deterministic, split-stratified subset from the indexed inputs; it limits snapshot preparation, not the source archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a projected metre-based CRS and have exactly three bands. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
+The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` selects a deterministic, spatially stratified subset from indexed inputs; it limits snapshot preparation, not a tarball download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
 
 Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Tests use synthetic projected GeoTIFF and GeoJSON fixtures, so the checks suite doesn't download SpaceNet.
 
-The initial implementation is verified on synthetic fixtures only. Review the saved map and label gallery on real Paris tiles before treating the default spatial blocks and guard band as suitable for model benchmarking.
+Synthetic fixtures cover the edge cases in CI. The initial real-data run checks four Paris tiles across three spatial blocks. Review the saved map and label gallery on a larger AOI subset before treating the default block size and guard band as suitable for model benchmarking.
 
 ## Releases
 

@@ -3,7 +3,7 @@ import json
 
 import numpy as np
 import rasterio
-from rasterio.transform import from_origin
+from rasterio.transform import from_bounds, from_origin
 from rasterio.warp import transform
 
 from canopy.cli import main
@@ -258,3 +258,78 @@ def test_prepare_spacenet2_cli_reports_snapshot_paths(tmp_path, monkeypatch, cap
     assert "Prepared 3 tiles for AOI_3_Paris" in output
     assert "train=" in output and "validation=" in output and "test=" in output
     assert (output_dir / "manifest.json").is_file()
+
+
+def test_prepare_spacenet2_uses_local_utm_for_geographic_images(tmp_path):
+    images_dir = tmp_path / "geographic-images"
+    labels_dir = tmp_path / "geographic-labels"
+    images_dir.mkdir()
+    labels_dir.mkdir()
+
+    for image_index, center_x in enumerate((502500, 507500, 512500), start=20):
+        center_y = 5432500
+        xs = [center_x - 50, center_x + 50, center_x + 50, center_x - 50]
+        ys = [center_y - 50, center_y - 50, center_y + 50, center_y + 50]
+        longitude, latitude = transform("EPSG:32631", "EPSG:4326", xs, ys)
+        west, east = min(longitude), max(longitude)
+        south, north = min(latitude), max(latitude)
+
+        image_path = images_dir / f"PS-RGB_AOI_3_Paris_img{image_index}.tif"
+        with rasterio.open(
+            image_path,
+            "w",
+            driver="GTiff",
+            width=100,
+            height=100,
+            count=3,
+            dtype="uint8",
+            crs="EPSG:4326",
+            transform=from_bounds(west, south, east, north, 100, 100),
+        ) as image:
+            image.write(np.full((3, 100, 100), 90, dtype=np.uint8))
+
+        ring = [
+            [west + (east - west) * 0.2, south + (north - south) * 0.2],
+            [west + (east - west) * 0.8, south + (north - south) * 0.2],
+            [west + (east - west) * 0.8, south + (north - south) * 0.8],
+            [west + (east - west) * 0.2, south + (north - south) * 0.8],
+            [west + (east - west) * 0.2, south + (north - south) * 0.2],
+        ]
+        label_path = labels_dir / f"buildings_AOI_3_Paris_img{image_index}.geojson"
+        label_path.write_text(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "crs": {
+                        "type": "name",
+                        "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"},
+                    },
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {},
+                            "geometry": {"type": "Polygon", "coordinates": [ring]},
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    manifest = prepare_spacenet2(
+        images_dir,
+        labels_dir,
+        tmp_path / "geographic-snapshot",
+        aoi="AOI_3_Paris",
+        block_size_m=5000,
+        guard_band_m=200,
+        seed=3,
+    )
+
+    assert manifest["crs"] == "EPSG:4326"
+    assert manifest["split_crs"] == "EPSG:32631"
+    assert len({sample["spatial_group"] for sample in manifest["samples"]}) == 3
+    for sample in manifest["samples"]:
+        with rasterio.open(tmp_path / "geographic-snapshot" / sample["mask"]) as mask:
+            assert mask.crs.to_epsg() == 4326
+            assert np.count_nonzero(mask.read(1) == 1) > 0

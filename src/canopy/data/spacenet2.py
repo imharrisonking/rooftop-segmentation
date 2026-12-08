@@ -17,7 +17,7 @@ import numpy as np
 import rasterio
 from rasterio.crs import CRS
 from rasterio.features import rasterize
-from rasterio.warp import transform_geom
+from rasterio.warp import transform_bounds, transform_geom
 
 from canopy.visualisation.data import render_label_gallery, render_split_map
 
@@ -48,7 +48,8 @@ class TileMetadata:
     transform: Any
     width: int
     height: int
-    bounds: tuple[float, float, float, float]
+    split_crs: CRS
+    bounds_m: tuple[float, float, float, float]
     cell: tuple[int, int]
     cell_bounds: tuple[float, float, float, float]
     eligible: bool
@@ -154,6 +155,7 @@ def _inspect_tile(
     block_size_m: float,
     guard_band_m: float,
     expected_crs: CRS | None,
+    split_crs: CRS | None,
 ) -> TileMetadata:
     with rasterio.open(source.image_path) as image:
         if image.count != 3:
@@ -163,24 +165,35 @@ def _inspect_tile(
             )
         if image.crs is None:
             raise SpaceNetPreparationError(f"{source.image_path} has no CRS")
-        if not image.crs.is_projected or image.crs.linear_units.lower() not in {
+        left, bottom, right, top = image.bounds
+        if split_crs is None:
+            split_crs = _local_metric_crs(image.crs, image.bounds)
+        metric_bounds = transform_bounds(
+            image.crs,
+            split_crs,
+            left,
+            bottom,
+            right,
+            top,
+        )
+        if not split_crs.is_projected or split_crs.linear_units.lower() not in {
             "metre",
             "meter",
             "metres",
             "meters",
         }:
             raise SpaceNetPreparationError(
-                f"{source.image_path} uses {image.crs} ({image.crs.linear_units}); "
-                "the spatial split currently requires a projected CRS in metres"
+                f"Cannot use {split_crs} as a metre-based split CRS for "
+                f"{source.image_path}"
             )
         if expected_crs is not None and image.crs != expected_crs:
             raise SpaceNetPreparationError(
                 f"All selected imagery must share one CRS; {source.image_path} "
                 f"uses {image.crs}, expected {expected_crs}"
             )
-        left, bottom, right, top = image.bounds
-        center_x = (left + right) / 2
-        center_y = (bottom + top) / 2
+        left_m, bottom_m, right_m, top_m = metric_bounds
+        center_x = (left_m + right_m) / 2
+        center_y = (bottom_m + top_m) / 2
         cell_x = math.floor(center_x / block_size_m)
         cell_y = math.floor(center_y / block_size_m)
         cell_left = cell_x * block_size_m
@@ -192,10 +205,10 @@ def _inspect_tile(
         # Tiles near a spatial-block edge are omitted, preventing a tile or a
         # nearby crop from appearing on both sides of a train/validation/test split.
         interior = (
-            left >= cell_left + guard_band_m
-            and bottom >= cell_bottom + guard_band_m
-            and right <= cell_right - guard_band_m
-            and top <= cell_top - guard_band_m
+            left_m >= cell_left + guard_band_m
+            and bottom_m >= cell_bottom + guard_band_m
+            and right_m <= cell_right - guard_band_m
+            and top_m <= cell_top - guard_band_m
         )
         return TileMetadata(
             source=source,
@@ -203,7 +216,8 @@ def _inspect_tile(
             transform=image.transform,
             width=image.width,
             height=image.height,
-            bounds=(left, bottom, right, top),
+            split_crs=split_crs,
+            bounds_m=metric_bounds,
             cell=(cell_x, cell_y),
             cell_bounds=cell_bounds,
             eligible=interior,
@@ -249,6 +263,30 @@ def _assign_spatial_splits(
             split = "test"
         assignment[cell] = split
     return assignment
+
+
+def _local_metric_crs(
+    source_crs: CRS, bounds: tuple[float, float, float, float]
+) -> CRS:
+    """Use a local UTM CRS for metre-based block splits when needed."""
+    if source_crs.is_projected and source_crs.linear_units.lower() in {
+        "metre",
+        "meter",
+        "metres",
+        "meters",
+    }:
+        return source_crs
+
+    west, south, east, north = transform_bounds(source_crs, "EPSG:4326", *bounds)
+    longitude = (west + east) / 2
+    latitude = (south + north) / 2
+    if not -80 <= latitude <= 84:
+        raise SpaceNetPreparationError(
+            f"Cannot choose a UTM split CRS for latitude {latitude:g}"
+        )
+    zone = min(60, max(1, math.floor((longitude + 180) / 6) + 1))
+    epsg = (32600 if latitude >= 0 else 32700) + zone
+    return CRS.from_epsg(epsg)
 
 
 def _select_tile_subset(
@@ -538,10 +576,15 @@ def prepare_spacenet2(
     metadata: list[TileMetadata] = []
     excluded_tiles: list[dict[str, Any]] = []
     expected_crs: CRS | None = None
+    split_crs: CRS | None = None
     for source in pairs:
-        tile = _inspect_tile(source, block_size_m, guard_band_m, expected_crs)
+        tile = _inspect_tile(
+            source, block_size_m, guard_band_m, expected_crs, split_crs
+        )
         if expected_crs is None:
             expected_crs = tile.crs
+        if split_crs is None:
+            split_crs = tile.split_crs
         if not tile.eligible:
             excluded_tiles.append(
                 {
@@ -551,7 +594,7 @@ def prepare_spacenet2(
                     "source_labels": source.label_path.name,
                     "spatial_group": f"x{tile.cell[0]}_y{tile.cell[1]}",
                     "cell_bounds_m": list(tile.cell_bounds),
-                    "bounds_m": list(tile.bounds),
+                    "bounds_m": list(tile.bounds_m),
                 }
             )
             continue
@@ -597,6 +640,7 @@ def prepare_spacenet2(
                     "split": split,
                     "spatial_group": f"x{tile.cell[0]}_y{tile.cell[1]}",
                     "cell_bounds_m": list(tile.cell_bounds),
+                    "bounds_m": list(tile.bounds_m),
                     "image": image_rel.as_posix(),
                     "labels": label_rel.as_posix(),
                     "mask": mask_rel.as_posix(),
@@ -639,6 +683,7 @@ def prepare_spacenet2(
             "dataset": "SpaceNet 2 Building Detection v2",
             "aoi": canonical_aoi(aoi),
             "crs": expected_crs.to_string() if expected_crs else None,
+            "split_crs": split_crs.to_string() if split_crs else None,
             "preparation": preparation,
             "samples": samples,
             "excluded_tiles": excluded_tiles,
@@ -655,6 +700,7 @@ def prepare_spacenet2(
             "license": "CC BY-SA 4.0",
             "aoi": canonical_aoi(aoi),
             "crs": expected_crs.to_string() if expected_crs else None,
+            "split_crs": split_crs.to_string() if split_crs else None,
             "preparation": preparation,
             "samples": samples,
             "excluded_tiles": excluded_tiles,
@@ -663,9 +709,7 @@ def prepare_spacenet2(
                 "label_gallery": "previews/label-gallery.png",
             },
         }
-        render_split_map(
-            manifest, stage, stage / manifest["visualisations"]["split_map"]
-        )
+        render_split_map(manifest, stage / manifest["visualisations"]["split_map"])
         render_label_gallery(
             manifest,
             stage,
