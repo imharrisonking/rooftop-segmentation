@@ -6,7 +6,7 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 
 | Page | Read it to understand |
 | --- | --- |
-| [Architecture](ARCHITECTURE.md) | Where the historical experiment ends, how the planned stages fit together, and what each stage hands to the next. |
+| [Architecture](ARCHITECTURE.md) | How the planned local and AWS workflow connects preparation, training, evaluation, model releases and inference. Includes the Mermaid diagram and milestone links. |
 | [Testing](TESTING.md) | What constitutes evidence for geographic alignment, model quality, and PV screening. |
 | [Development](DEVELOPMENT.md) | Where changes belong and how to keep code, notebooks, results, and the manual in sync. |
 
