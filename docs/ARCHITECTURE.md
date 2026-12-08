@@ -44,6 +44,35 @@ For the first full run, download SpaceNet onto the AWS instance and prepare the 
 | [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
 | [Solar PV screening](https://github.com/imharrisonking/canopy/issues/9) | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
 
+## Proposed repository layout
+
+The package, tests, docs and legacy notebooks already exist. This tree shows where the planned workflow pieces should land; add modules and directories only when there is work for them to hold. A domain can start as a single module before it needs a subpackage.
+
+```text
+canopy/
+├── pyproject.toml, uv.lock
+├── src/canopy/
+│   ├── cli.py                 command entry point; delegates to package code
+│   ├── data/                  SpaceNet preparation, manifests and spatial splits
+│   ├── models/                reusable segmentation architectures
+│   ├── training/              training loop, run records and checkpoints
+│   ├── evaluation/            metrics and model comparisons
+│   ├── inference/             tiled GeoTIFF prediction and polygon output
+│   ├── visualisation/         split maps, overlays and prediction galleries
+│   └── solar/                 area-based PV screening
+├── configs/experiments/       versioned experiment configs
+├── tests/                     smoke tests and small, synthetic fixtures
+├── notebooks/                 one planned data-inspection notebook
+│   └── legacy/                original Limehouse experiment and its environment files
+├── docs/                      project manual and, later, selected results write-ups
+├── .github/workflows/          release automation
+├── data/spacenet/             ignored: downloaded source data and prepared snapshots
+├── runs/                      ignored: configs as run, checkpoints, metrics and figures
+└── .worktrees/                ignored: linked checkouts in the primary repository
+```
+
+Keep the example configs in Git and the resolved configs with their run outputs. The [data ticket](https://github.com/imharrisonking/canopy/issues/2) defines the snapshot and manifest, and the [baseline ticket](https://github.com/imharrisonking/canopy/issues/3) defines the run recipe and outputs. Use the [contributor guide](../AGENTS.md) for worktree and branch conventions.
+
 ## Scaling the training job
 
 [Single-GPU profiling](https://github.com/imharrisonking/canopy/issues/5) establishes what limits the baseline. The [two-node experiment](https://github.com/imharrisonking/canopy/issues/12) then reuses the training entry point and dataset snapshot. Run the same Linux/CUDA container on two temporary AWS instances with one GPU each. Workers partition the samples and synchronise updates; one designated worker writes the shared run record and checkpoint. Restart both workers from a saved checkpoint and compare quality and throughput with the one-GPU run at the same effective batch size and training budget.
