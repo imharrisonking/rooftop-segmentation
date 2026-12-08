@@ -16,7 +16,7 @@ Repository = "https://github.com/imharrisonking/canopy"
 Issues = "https://github.com/imharrisonking/canopy/issues"
 
 [dependency-groups]
-dev = ["ruff"]
+dev = ["pytest", "ruff"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

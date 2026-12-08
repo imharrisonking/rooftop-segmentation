@@ -19,5 +19,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.13"
-      - name: Check formatting, lint and run tests
-        run: ./scripts/checks.sh
+      - name: Ruff formatting
+        run: uv run --locked ruff format --check .
+      - name: Ruff linting
+        run: uv run --locked ruff check .
+      - name: Run pytest
+        run: uv run --locked pytest tests

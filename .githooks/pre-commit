@@ -1,4 +1,11 @@
 #!/bin/sh
 set -eu
 
-exec ./scripts/checks.sh
+printf '%s\n' 'Ruff formatting'
+uv run --locked ruff format --check .
+
+printf '%s\n' 'Ruff linting'
+uv run --locked ruff check .
+
+printf '%s\n' 'Run pytest'
+uv run --locked pytest tests
