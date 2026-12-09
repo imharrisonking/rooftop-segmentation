@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,7 @@ def train_model(
     runs_dir: Path,
     resume_checkpoint: Path | None = None,
     s3_uri: str | None = None,
+    checkpoint_callback: Callable[[Path], None] | None = None,
 ) -> Path:
     """Train the configured binary U-Net and save a traceable run directory.
 
@@ -85,6 +87,8 @@ def train_model(
         runs_dir: Parent directory for newly created training runs.
         resume_checkpoint: Optional latest checkpoint from an existing run.
         s3_uri: Optional private S3 prefix for periodic run-directory syncing.
+        checkpoint_callback: Optional storage hook called after each resume
+            checkpoint is written.
 
     Returns:
         The run directory containing configs, metadata, history, and weights.
@@ -231,8 +235,9 @@ def train_model(
         _append_jsonl(history_path, epoch_record)
         checkpoint_interval = int(config["training"]["checkpoint_interval"])
         if epoch % checkpoint_interval == 0 or epoch == total_epochs:
+            checkpoint_path = run_dir / "latest_checkpoint.pt"
             _save_resume_checkpoint(
-                run_dir / "latest_checkpoint.pt",
+                checkpoint_path,
                 model,
                 optimizer,
                 epoch,
@@ -240,6 +245,8 @@ def train_model(
                 best_loss,
                 train_generator,
             )
+            if checkpoint_callback is not None:
+                checkpoint_callback(checkpoint_path)
             if s3_uri is not None:
                 sync_directory_to_s3(run_dir, f"{s3_uri.rstrip('/')}/{run_dir.name}")
         print(
@@ -386,6 +393,8 @@ def _create_run_directory(
         "input_resolution": list(dataset.resolution or ()),
         "device": str(device),
         "s3_uri": s3_uri,
+        "cloud_provider": os.environ.get("CANOPY_CLOUD_PROVIDER", "local"),
+        "cloud_compute": os.environ.get("CANOPY_CLOUD_COMPUTE"),
         "hardware": hardware,
         "environment": {
             "python": sys.version.split()[0],
@@ -400,11 +409,15 @@ def _create_run_directory(
 
 
 def _git_revision() -> str:
-    """Return the checked-out Git revision when the run starts.
+    """Return the checked-out or explicitly supplied Git revision.
 
     Returns:
-        Full commit hash, or ``unknown`` if Git metadata is unavailable.
+        Full commit hash from ``CANOPY_GIT_REVISION`` or the local Git checkout,
+        or ``unknown`` if neither source is available.
     """
+    revision = os.environ.get("CANOPY_GIT_REVISION")
+    if revision:
+        return revision
     result = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
     )

@@ -1,24 +1,24 @@
 # Canopy architecture
 
-Canopy is an installable Python project with a historical Limehouse rooftop experiment. SpaceNet 2 preparation is implemented as `canopy prepare-spacenet2`, and a local PyTorch U-Net training/evaluation workflow is implemented as the first baseline slice. The full AWS CUDA run, model comparison, public model distribution, and solar PV workflow remain to be completed or evaluated.
+Canopy is an installable Python project with a historical Limehouse rooftop experiment. SpaceNet 2 preparation is implemented as `canopy prepare-spacenet2`, and a local PyTorch U-Net training/evaluation workflow is implemented as the first baseline slice. A thin Modal adapter is implemented for the full single-GPU run, which remains to be verified; model comparison, public model distribution, and solar PV remain future stages.
 
 ## How the stages fit
 
 ```mermaid
 flowchart TD
-    source["SpaceNet 2 imagery and reference polygons"] --> prepare["Prepare data · Canopy CLI · Mac or AWS"]
+    source["SpaceNet 2 imagery and reference polygons"] --> prepare["Prepare data · Canopy CLI · Mac or cloud"]
     prepare --> dataset["Versioned snapshot: tiles, masks, manifest and spatial splits"]
     prepare --> inspect["Split map and mask overlays · saved figures and one notebook"]
 
-    config["Versioned experiment config"] --> train["Train · Canopy CLI · local smoke run or one AWS GPU"]
+    config["Versioned experiment config"] --> train["Train · Canopy core · local smoke run or Modal GPU wrapper"]
     dataset --> train
     train --> run["Run folder: resolved config, logs, best model and resume checkpoint"]
     run --> evaluate["Evaluate saved model · Canopy CLI"]
     dataset --> evaluate
     evaluate --> report["Markdown report: metrics, prediction galleries and model comparison"]
 
-    run -->|AWS run outputs| storage["Private S3"]
-    dataset -. optional cache .-> storage
+    run -->|persistent outputs| storage["Modal Volume or private S3"]
+    dataset -. staged snapshot .-> storage
     distributed["Later: same entry point · Docker · two AWS nodes"] -.-> train
 
     evaluate --> bundle["Reviewed weights, inference settings and model card"]
@@ -32,14 +32,14 @@ flowchart TD
 
 ## The portable run
 
-The first milestone uses a native `uv` environment on both Mac and AWS. Use the same preparation, training and evaluation commands with different amounts of data: a small labelled subset for a CPU smoke run, and a versioned snapshot for the AWS single-GPU baseline. The training command takes a local manifest, a versioned experiment config and an explicit device choice. It should report a missing requested device rather than silently switching to CPU. See the [cloud training plan](CLOUD_TRAINING.md) for the planned run and pre-launch decisions; no AWS resources have been launched yet.
+The first milestone uses a native `uv` environment on Mac and a Modal GPU container. Use the same preparation, training, and evaluation logic with different amounts of data: a small labelled subset for a CPU smoke run, and a versioned snapshot for a full-AOI GPU run. A thin Modal adapter provides the remote container and persistent Volume; it delegates to Canopy's local training/evaluation functions. The command takes a manifest, versioned experiment config, and explicit device choice. It should report a missing requested device rather than silently switching to CPU. See the [cloud training plan](CLOUD_TRAINING.md) for the Modal steps and EC2 alternative; no cloud GPU run has been launched yet.
 
-For the first full run, download SpaceNet onto the AWS instance and prepare the dataset there. Training reads the prepared files from that machine's disk. Use private S3 to preserve AWS checkpoints and results. Cache the prepared snapshot in S3 when other instances need to reuse it. The training loop itself has no storage-service dependency.
+For the first full run, prepare the SpaceNet snapshot locally, upload it to a dedicated Modal Volume, and train from the mounted filesystem. Checkpoints and outputs are committed to that Volume by the adapter. The Canopy training loop itself has no Modal or storage-service dependency. EC2 with private S3 remains an option, especially for the later AWS two-node experiment.
 
 | Stage | What it saves or hands to the next stage |
 | --- | --- |
 | [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | **Implemented first slice:** `canopy prepare-spacenet2` pairs imagery/GeoJSON, writes a portable, hashed snapshot, and saves a split map and label gallery. Four individually fetched Paris tile pairs have exercised the real-data path. Full-AOI split review and interactive notebook inspection remain. |
-| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | **Implemented local baseline slice:** `canopy train` reads a snapshot and versioned TOML config, requires an explicit device, records run provenance and history, selects best weights on validation, and periodically saves a separate optimizer-bearing resume checkpoint. Optional S3 sync uses the AWS CLI. A real single-GPU AWS run remains to be verified. |
+| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | **Implemented local core and Modal adapter:** `canopy train` reads a snapshot and versioned TOML config, requires an explicit device, records run provenance and history, selects best weights on validation, and saves a separate optimizer-bearing resume checkpoint. `scripts/modal_training.py` invokes the same core through a Modal GPU function and commits checkpoint updates to a persistent Volume. A full Modal GPU run remains to be verified. |
 | [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | **Implemented baseline evaluator:** `canopy evaluate` reads a saved checkpoint and manifest without retraining and writes nodata-aware micro metrics and a prediction gallery. Model-family comparisons, repeated benchmark runs, and the final Markdown comparison report remain planned. |
 | [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
 | [Solar PV screening](https://github.com/imharrisonking/canopy/issues/9) | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
@@ -60,6 +60,7 @@ canopy/
 │   ├── inference/             tiled GeoTIFF prediction and polygon output
 │   ├── visualisation/         split maps, overlays and prediction galleries
 │   └── solar/                 area-based PV screening
+├── scripts/                    thin provider-specific launch adapters
 ├── configs/experiments/       versioned experiment configs
 ├── tests/                     package checks and attributed real-data smoke fixture
 │   └── fixtures/spacenet2/    small CC BY-SA 4.0 sample with provenance/checksums

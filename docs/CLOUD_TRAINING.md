@@ -1,24 +1,22 @@
 # Cloud training run plan
 
-**Status: planned; no AWS resources have been launched.** This plan covers the first full SpaceNet 2 U-Net run on one AWS GPU and the checks needed to complete [issue #3](https://github.com/imharrisonking/canopy/issues/3). The four-tile fixture verifies the software path only; it is not suitable for model benchmarking.
+**Status: planned; no Modal GPU run has been launched.** This plan covers the first full SpaceNet 2 U-Net run on Modal and the checks needed to complete [issue #3](https://github.com/imharrisonking/canopy/issues/3). The four-tile fixture verifies the software path only; it is not suitable for model benchmarking.
 
 ## Platform recommendation
 
-**The platform choice is still open.** EC2 is the straightforward choice if we want to satisfy issue #3 literally and keep the single-GPU run on the same cloud planned for the later two-node experiment. Canopy already reads a local snapshot, runs as a normal command, and can sync artifacts to S3 without an AWS SDK dependency in the training loop.
+Use **Modal for the first single-GPU baseline**. The checked-in `scripts/modal_training.py` adapter mounts a persistent Modal Volume and calls the existing Canopy training/evaluation functions. The U-Net, data loading, loss, optimizer, checkpoint selection, and metrics remain in `src/canopy/`; Modal is not a second training implementation. The wrapper syncs the locked project environment, packages the `canopy` source, and commits the Modal Volume after every resume checkpoint.
 
-[Modal](https://modal.com/docs/guide/gpu) is a credible alternative—and probably the smoother developer experience for a one-off single-GPU run. A thin Modal wrapper could mount a persistent volume and invoke the existing `canopy train` command; the model and training code need not become Modal-specific. Modal also bills GPU/CPU/memory by active use and supports persisted volumes and checkpoint/resume patterns, so it avoids managing an EC2 VM. The trade-offs are an extra wrapper, staging the dataset and outputs into Modal or configuring AWS credentials from Modal to use S3, and a provider-specific run path. Modal function calls have a 24-hour maximum timeout; checkpoints are the documented way to make longer work resumable.
+Issue #3 is being adapted to use Modal for its first full-GPU run; issue #12 remains on AWS for the separate two-node experiment. EC2 is still a valid alternative when AWS infrastructure practice or AWS-local data access is the priority. Modal has a 24-hour function timeout and may preempt/retry runs; the stable run ID and per-checkpoint Volume commits let a retried wrapper resume instead of restarting. Modal's docs recommend persistent Volumes for checkpoints and state.
 
-At the current published list rates, an A10 on Modal is about $0.99/GPU-hour before CPU, memory, or region adjustments. For illustration, adding 2 physical CPU cores and 16 GiB of RAM comes to roughly $1.21/hour before any region multiplier. That's the same general cost range as a `g5.xlarge`, but not an apples-to-apples GPU or billing model: AWS bundles that instance's CPU and RAM into its instance-hour price. See [Modal pricing](https://modal.com/pricing) and [Modal volumes](https://modal.com/docs/guide/volumes) for current rates and storage terms.
+The current model has about 1.96 million parameters, trains on 650 × 650 RGB tiles with batch size 2, and uses AdamW. Its FP32 Adam moment tensors are roughly 16 MB; activation/workspace memory is the larger unknown. Plan for at least 16 GB of GPU memory. Modal's A10 offering is a sensible first candidate; verify its assigned VRAM and image compatibility in the workspace before running. Measure actual CUDA peak memory during the smoke run rather than sizing from parameter count alone.
 
-**My recommendation:** use Modal for the first baseline if the priority is learning the model/training workflow with minimal cloud operations, and keep AWS EC2 for issue #12's two-node experiment. If keeping issue #3's original AWS acceptance criteria and an AWS-first workflow is more important, use EC2 instead. Do not run both platforms just to compare them unless we decide that comparison is worth the extra time/cost. SageMaker is another option if managed, repeated training jobs become valuable; its jobs require configuration such as an execution role, compute selection, S3 inputs, and output configuration ([SageMaker training-job guide](https://docs.aws.amazon.com/sagemaker/latest/dg/customizing-models-training-jobs.html)). Hugging Face is better treated as a later model-distribution/demo destination: keep training independent, then publish reviewed weights to a [model repository](https://huggingface.co/docs/hub/models-the-hub) and build an app separately with [Spaces](https://huggingface.co/docs/hub/spaces) if needed.
+At current published list rates, Modal's A10 GPU component is about $0.99/GPU-hour before CPU, memory, or region adjustments. For illustration, adding 2 physical CPU cores and 16 GiB of RAM comes to roughly $1.21/hour before any region multiplier: about $4.85 for 4 hours or $9.70 for 8 hours. This is not a run-time promise; we have not measured a full-AOI epoch on Modal. Modal Volumes have a separate storage policy/allowance; check the current [pricing page](https://modal.com/pricing) before uploading the full snapshot.
 
-Do not choose an instance type until the target AWS account, region, GPU quota, available budget, and desired runtime are known. Compare the available one-GPU types and current regional cost, then verify the instance's NVIDIA driver is compatible with the project's locked PyTorch CUDA wheel. AWS's [GPU instance guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/gpu-instances-started.html) describes supported software requirements; its [driver compatibility guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/install-nvidia-driver.html) lists supported drivers by instance type.
+For an EC2 alternative, the Linux shared-tenancy `g5.xlarge` in US East (N. Virginia) is listed at about $1.006 per instance-hour in public price-list data last fetched 2026-12-08 ([price-list-derived reference](https://gpu.gl/provider/aws/)). EC2 bundles its CPU and RAM into the instance-hour price; use the [AWS Pricing Calculator](https://calculator.aws/#/createCalculator/ec2-enhancement) for an authoritative estimate in the selected region. EBS, S3, egress, taxes, and reruns are additional for either platform.
 
-### Initial size and cost estimate
+SageMaker remains an option if managed, repeated training jobs become valuable; its jobs require configuration such as an execution role, compute selection, S3 inputs, and output configuration ([SageMaker training-job guide](https://docs.aws.amazon.com/sagemaker/latest/dg/customizing-models-training-jobs.html)). Hugging Face is better treated as a later model-distribution/demo destination: keep training independent, then publish reviewed weights to a [model repository](https://huggingface.co/docs/hub/models-the-hub) and build an app separately with [Spaces](https://huggingface.co/docs/hub/spaces) if needed.
 
-The current model has about 1.96 million parameters, trains on 650 × 650 RGB tiles with batch size 2, and uses AdamW. Its FP32 Adam moment tensors are roughly 16 MB; activation/workspace memory is the larger unknown. **I would plan for at least 16 GB of GPU memory; 24 GB gives comfortable headroom** for this configuration and follow-up experiments. A provisional, cost-conscious candidate is `g5.xlarge`: one NVIDIA A10G (24 GB marketed GPU memory), 4 vCPUs, and 16 GiB host RAM. This is a starting point, not a final selection; measure actual peak CUDA memory and loading throughput on the smoke run. The [G5 specifications](https://aws.amazon.com/ec2/instance-types/g5/) list the GPU memory and instance sizes.
-
-For a rough compute-only estimate, Linux shared-tenancy `g5.xlarge` in US East (N. Virginia) is listed at about **$1.006 per instance-hour** in public price-list data last fetched 2026-12-08 ([price-list-derived reference](https://gpu.gl/provider/aws/)). That is about **$4 for 4 hours**, **$8 for 8 hours**, or **$10 for 10 hours**. A first-run budget window of 4–8 hours would therefore be roughly $4–$8 for compute, but it is not a runtime prediction: we have not benchmarked a full Paris epoch on CUDA. Measure one full-AOI epoch before deciding whether the 30-epoch config fits that window. Check the [AWS Pricing Calculator](https://calculator.aws/#/createCalculator/ec2-enhancement) for the chosen region and configuration. EBS, S3, data transfer where applicable, taxes, and reruns are additional; idle running time also counts.
+Before a Modal run, confirm the Modal workspace, billing/payment setup, execution region preference, and budget cap. If choosing the EC2 alternative, also confirm AWS account, region, GPU quota, and driver compatibility with the locked CUDA wheel; see AWS's [GPU instance guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/gpu-instances-started.html) and [driver compatibility guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/install-nvidia-driver.html).
 
 ## Modern techniques without overdesigning
 
@@ -36,70 +34,80 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 ## Before launch: confirm the target and limits
 
-- [ ] Confirm the AWS account, region, and operator/profile or instance role.
+- [ ] Confirm the Modal workspace and who can create/use the persistent Volume.
 - [ ] Confirm the maximum spend and maximum wall-clock runtime for the experiment.
-- [ ] Check the selected GPU instance quota and availability in that region.
-- [ ] Select an existing private S3 bucket and a dedicated prefix for this run. The role should have only the required dataset-read and run-prefix-write permissions.
-- [ ] Confirm where the SpaceNet archive or prepared snapshot will be stored and ensure there is enough instance disk for source data, the prepared snapshot, and run artifacts.
-- [ ] Review the current instance price and expected EBS/S3 costs before provisioning.
+- [ ] Choose the Modal GPU and region, considering availability, pricing, and CUDA compatibility.
+- [ ] Decide whether the snapshot and outputs will live only in the Modal Volume or also be exported to a private S3 prefix.
+- [ ] Confirm the storage plan and estimate Volume charges before uploading the full snapshot.
 
-**Do not launch or change cloud resources until the account, region, instance, storage target, and spend limit are explicitly confirmed.** Do not put credentials in the repository, experiment config, or run logs.
+**Do not launch or change cloud resources until workspace, region, storage target, and spend limit are explicitly confirmed.** Do not put credentials in the repository, experiment config, or run logs.
 
 ## Run sequence
 
-### 1. Prepare the instance and environment
+### 1. Prepare the Modal environment
 
-- Launch one temporary GPU instance with a supported NVIDIA driver and enough GPU memory for the checked-in baseline config (`batch_size = 2`, `base_channels = 16`). If it does not fit, stop and make an explicit, versioned config change rather than silently changing settings.
-- Use an OS/AMI that can run the project's Python 3.15 and `uv` 0.13 environment. Install the AWS CLI and use an instance role or the approved credential provider.
-- Check out the exact Canopy commit to be evaluated, then run `uv sync --locked --extra training`.
-- Verify the GPU and driver with `nvidia-smi`; verify PyTorch sees CUDA and that `canopy train --help` works. A requested `--device cuda` must fail rather than fall back if CUDA is unavailable.
+- Install the project Modal extra with `uv sync --locked --extra training --extra modal` and authenticate the Modal CLI to the confirmed workspace.
+- Create the version-2 persistent Volume with the documented commands below. The wrapper references that named Volume but does not create or delete cloud storage implicitly.
+- Run from a clean Git checkout. The Modal adapter packages the exact `canopy` source and uses `Image.uv_sync` with the locked training extra on Python 3.15.
+- Confirm a Modal A10 GPU is available and that the image can initialize CUDA. A requested `--device cuda` must fail rather than fall back if CUDA is unavailable.
 
-### 2. Run an on-instance smoke check
+### 2. Stage data and run a cloud smoke check
 
-- Use the committed four-tile fixture and `configs/experiments/spacenet2-unet-smoke.toml` to exercise CUDA initialization, local raster loading, one training epoch, checkpoint writing, and the S3 sync path.
-- Confirm the run directory and its S3 copy contain `run.json`, resolved/source configs, `history.jsonl`, `best_model.pt`, `best_model.json`, `latest_checkpoint.pt`, and `training-curves.png`.
+- Create a new version-2 volume and upload a prepared snapshot to it. Review the Volume name and destination before creating or replacing cloud data:
+
+  ```sh
+  uv run --locked --extra modal modal volume create canopy-spacenet2-training-v2 --version=2
+  uv run --locked --extra modal modal volume put \
+    canopy-spacenet2-training-v2 \
+    data/spacenet/prepared/paris-tiny-smoke \
+    /datasets/paris-tiny-smoke
+  ```
+
+  `modal volume put` copies the local snapshot; training reads it from the mounted filesystem.
+- Use the committed four-tile fixture and `spacenet2-unet-smoke.toml` to exercise CUDA initialization, local raster loading, one training epoch, checkpoint persistence, and evaluation.
+- Confirm the Volume contains `run.json`, resolved/source configs, `history.jsonl`, `best_model.pt`, `best_model.json`, `latest_checkpoint.pt`, and `training-curves.png`.
 - Treat this result as an environment/pipeline check only. The fixture has one training tile and two validation tiles.
 
-### 3. Prepare the full snapshot locally on the instance
+### 3. Prepare and upload the full snapshot
 
-- Download the chosen SpaceNet 2 AOI data to the instance from the official source and prepare it with `canopy prepare-spacenet2`. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
+- Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
 - Inspect the manifest, split counts, `previews/split-map.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
-- Training reads the prepared manifest and raster files from the instance's local disk; it does not fetch data during the training loop.
+- The Modal function reads the prepared manifest and raster files from the mounted Volume; it does not fetch data during the training loop.
 
 ### 4. Train and preserve resumable state
 
-Run the same `canopy train` entry point as the local smoke run, using the full snapshot and versioned baseline config:
+Run the thin adapter, which calls the same `train_model` implementation as the local CLI:
 
 ```sh
-uv run --locked --extra training canopy train \
-  --manifest data/spacenet/prepared/paris-train-v1/manifest.json \
-  --config configs/experiments/spacenet2-unet-baseline.toml \
-  --device cuda \
-  --s3-uri "$CANOPY_RUNS_S3_URI"
+uv run --locked --extra training --extra modal modal run \
+  scripts/modal_training.py \
+  --action train \
+  --manifest datasets/paris-train-v1/manifest.json \
+  --config spacenet2-unet-baseline.toml
 ```
 
-Set `CANOPY_RUNS_S3_URI` in the shell to the confirmed private bucket prefix; do not commit it. The CLI syncs the run directory after each checkpoint interval and after creating the training curves. Keep the final `latest_checkpoint.pt` for resume and the separate validation-selected `best_model.pt` for evaluation. If training is interrupted, resume from the same manifest/config with `--resume-checkpoint <run-dir>/latest_checkpoint.pt` and the same `--s3-uri`.
+The wrapper chooses a stable Modal run ID, commits the Volume after each checkpoint, and resumes from that run's latest checkpoint after a preemption/retry. To manually resume, pass the printed `--run-id` again. It reports the Canopy run path as `runs/<modal-run-id>/<canopy-run-directory>`; the best model, resume checkpoint, logs, config, metadata, and training curves live there.
 
-Add an `aws-run-notes.md` file to the run directory with the selected instance type, region, GPU/driver, start/end time, and total cost. Do not copy credentials into it. Record the run ID, snapshot ID, commit, and command. Check `run.json`, these notes, and the saved history before evaluating.
+Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GPU/region, start/end time, and total cost. Do not copy credentials into it. Record the run ID, snapshot ID, commit, and command. Check `run.json`, these notes, and the saved history before evaluating.
 
 ### 5. Evaluate, review, and collect outputs
 
 - Review validation metrics and the prediction gallery first. Model selection and any threshold choice belong on validation.
-- Once the checkpoint and settings are frozen, run `canopy evaluate --split test` exactly once for the benchmark result. The command writes metrics and a tile-ID prediction gallery; if the run has an S3 destination, evaluation artifacts are synced to the same run prefix.
-- Download or otherwise verify the S3 artifacts can be read back. Compare the restored config, metadata, history, and checkpoint paths with the local run directory.
+- Use the wrapper with `--action evaluate --split validation` first. Once the checkpoint and settings are frozen, run it with `--split test` exactly once for the benchmark result.
+- Download the run directory from the Volume and verify the config, metadata, history, checkpoint, metrics, and galleries are readable.
 - In the PR, attach the split map, training curves, and selected validation/test examples with captions that state the snapshot, split, run/config/checkpoint, and what to inspect. Clearly label smoke outputs versus full-AOI results.
 
 ### 6. Clean up
 
-- Confirm all required outputs are in the private S3 prefix and any needed local logs have been collected.
-- Stop or terminate the temporary GPU instance when the run and review are complete. Keep only the artifacts needed for reproducibility; do not leave a GPU instance running idle.
+- Confirm all required outputs are persisted in the Modal Volume and any needed local copies are collected.
+- Stop compute when the run completes. Modal functions scale to zero after the invocation; retain or remove the persistent Volume only after reviewing its contents and storage cost.
 
 ## Completion evidence for issue #3
 
 - [ ] A full-AOI snapshot and reviewed/frozen split are recorded.
-- [ ] The same training command completes on one CUDA GPU and records run provenance, hardware, software, settings, and history.
+- [ ] The Modal wrapper completes on one CUDA GPU and records run provenance, hardware, software, settings, and history.
 - [ ] An interrupted run resumes from the latest optimizer-bearing checkpoint.
 - [ ] Best validation weights are distinct from the resume checkpoint.
 - [ ] Validation and post-selection test metrics/galleries are saved and traceable.
-- [ ] S3 outputs are private, readable, and match the recorded run. `aws s3 sync` uploads local files to an S3 prefix; it does not remove destination-only objects unless `--delete` is supplied. Canopy deliberately does not pass `--delete`. See the [AWS CLI S3 command guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-services-s3-commands.html).
+- [ ] Modal Volume outputs persist, are readable back, and match the recorded run. If S3 export is chosen, verify the private prefix and artifacts separately.
 - [ ] PR comments show the important graphs/results with context; model-quality conclusions are not drawn from the tiny smoke fixture.

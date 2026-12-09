@@ -197,12 +197,14 @@ def test_training_resumes_from_latest_checkpoint(
 
     monkeypatch.setattr(engine, "_train_epoch", interrupt_before_second_epoch)
     runs_dir = tmp_path / "runs"
+    checkpoint_paths: list[Path] = []
     with pytest.raises(RuntimeError, match="simulated interruption"):
         engine.train_model(
             manifest_path,
             config_path,
             device_name="cpu",
             runs_dir=runs_dir,
+            checkpoint_callback=checkpoint_paths.append,
         )
 
     run_dirs = list(runs_dir.iterdir())
@@ -210,6 +212,7 @@ def test_training_resumes_from_latest_checkpoint(
     checkpoint_path = run_dirs[0] / "latest_checkpoint.pt"
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     assert checkpoint["epoch"] == 1
+    assert checkpoint_paths == [checkpoint_path]
 
     monkeypatch.setattr(engine, "_train_epoch", original_train_epoch)
     resumed_dir = engine.train_model(
@@ -218,6 +221,7 @@ def test_training_resumes_from_latest_checkpoint(
         device_name="cpu",
         runs_dir=runs_dir,
         resume_checkpoint=checkpoint_path,
+        checkpoint_callback=checkpoint_paths.append,
     )
     history = [
         json.loads(line)
@@ -226,6 +230,7 @@ def test_training_resumes_from_latest_checkpoint(
         .splitlines()
     ]
     assert [record["epoch"] for record in history] == [1, 2]
+    assert checkpoint_paths == [checkpoint_path, checkpoint_path]
     assert (resumed_dir / "best_model.pt").is_file()
 
 

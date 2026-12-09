@@ -111,17 +111,39 @@ uv run --locked --extra training canopy evaluate \
 
 Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over observed pixels, plus a fixed prediction gallery with tile IDs and error overlays. A metric denominator of zero scores 1.0; nodata pixels are excluded. Use validation to select the model and threshold. Evaluate `--split test` only after that selection is frozen.
 
-For the first full run, use the same commands and a full prepared snapshot on an AWS GPU:
+For the first full-GPU run, use the thin Modal adapter. It calls Canopy's training/evaluation functions; it does not duplicate model or training code. Install the optional Modal CLI extra, authenticate it to the workspace you intend to use, then create a persistent Volume and upload the prepared snapshot:
 
 ```sh
-uv run --locked --extra training canopy train \
-  --manifest data/spacenet/prepared/paris-train-v1/manifest.json \
-  --config configs/experiments/spacenet2-unet-baseline.toml \
-  --device cuda \
-  --s3-uri s3://<private-bucket>/canopy/runs
+uv sync --locked --extra training --extra modal
+uv run --locked --extra modal modal volume create canopy-spacenet2-training-v2 --version=2
+uv run --locked --extra modal modal volume put \
+  canopy-spacenet2-training-v2 \
+  data/spacenet/prepared/paris-train-v1 \
+  /datasets/paris-train-v1
 ```
 
-The training loader reads only the local manifest and snapshot. `--s3-uri` is optional and uses the installed AWS CLI to sync the run directory after each configured checkpoint interval; configure credentials through the normal AWS environment or instance role and target a private bucket. A later evaluation of that run also syncs its report and gallery to the same run prefix. Resume with the same manifest and config plus `--resume-checkpoint runs/<run-id>/latest_checkpoint.pt`. The CUDA run and storage permissions must be verified on the target AWS instance; the tiny fixture is only a smoke test. See the [cloud training plan](docs/CLOUD_TRAINING.md) for pre-launch checks and the planned full run.
+Run the baseline config on a Modal A10 GPU:
+
+```sh
+uv run --locked --extra training --extra modal modal run \
+  scripts/modal_training.py \
+  --action train \
+  --manifest datasets/paris-train-v1/manifest.json \
+  --config spacenet2-unet-baseline.toml
+```
+
+The wrapper commits the Modal Volume after each checkpoint, resumes a retried invocation from its latest checkpoint, and reports the run path. Evaluate validation first; after the checkpoint and settings are frozen, evaluate the test split once:
+
+```sh
+uv run --locked --extra training --extra modal modal run \
+  scripts/modal_training.py \
+  --action evaluate \
+  --manifest datasets/paris-train-v1/manifest.json \
+  --run-path runs/your-modal-run-id/your-canopy-run-folder \
+  --split validation
+```
+
+Change `--split validation` to `--split test` only after model selection. Download reviewed outputs from the Volume with `modal volume get`; do not commit generated run artifacts. The full run and persistent Volume incur usage charges; see the [cloud training plan](docs/CLOUD_TRAINING.md) for the estimate, volume setup, and EC2 alternative.
 
 ## Releases
 

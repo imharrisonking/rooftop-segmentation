@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 notebooks = ["jupyterlab>=4"]
 training = ["torch>=2.15"]
+modal = ["modal>=1.1.0"]
 
 [tool.uv.sources]
 torch = [
