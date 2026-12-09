@@ -15,6 +15,12 @@ Update the relevant manual page alongside the code when you change what a term m
 
 Keep shared rules in the root guide and record directory-specific rules in a nested `AGENTS.md` only when they add something useful. Use a nearby README for human orientation. Link to existing explanations when they apply.
 
+## PR review evidence
+
+When a change produces meaningful visual or quantitative outputs, include a concise review comment on its PR with screenshots or plots of the key results. Examples include a data-preparation split map and label gallery, training curves and evaluation metrics, or inference overlays. Skip this when the change has no useful visual evidence to show.
+
+Caption each output with what it shows and what to inspect. Include enough context to interpret and reproduce it, such as the command, dataset snapshot and split, or run/config/checkpoint identifier. Call out limitations—for example, when a figure comes from the tiny smoke fixture rather than a benchmark-scale run. Treat screenshots as a review aid, not a replacement for tests or reproducible outputs; keep full generated artifacts in their normal run or data locations rather than committing them to Git.
+
 ## Python docstrings
 
 Write useful docstrings for public functions, classes, and modules. Follow the [Sphinx Google-style example](https://www.sphinx-doc.org/en/master/usage/extensions/example_google.html), with PEP 484 annotations as the source of parameter, attribute, and return types. **Do not repeat types in the docstring** when they are present in annotations.
