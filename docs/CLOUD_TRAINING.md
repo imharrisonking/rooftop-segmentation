@@ -89,7 +89,7 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 ### 3a. Run a budget-bounded pilot before the full baseline
 
-Prepare a stratified 128-tile snapshot from the full local AOI archive using `--max-tiles 128`, then inspect its manifest and previews. The checked-in `spacenet2-unet-pilot-128.toml` retains the baseline U-Net width and batch size but limits training to five epochs. This is intended to measure elapsed time and CUDA peak allocated/reserved memory and provide a rough validation signal; it is not a benchmark. The Modal adapter has a one-hour function timeout for this pilot. Keep the held-out test split untouched.
+Prepare a stratified 128-tile snapshot from the full local AOI archive using `--max-tiles 128`, then inspect its manifest and previews. The checked-in `spacenet2-unet-pilot-128.toml` retains the baseline U-Net width and batch size but limits training to five epochs. This is intended to measure elapsed time and CUDA peak allocated/reserved memory and provide a rough validation signal; it is not a benchmark. For the agreed one-hour cap, the pilot train function is limited to 50 minutes and its separate validation evaluation to 10 minutes. Keep the held-out test split untouched.
 
 Upload the reviewed snapshot to a dedicated path and run the pilot:
 

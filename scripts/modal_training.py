@@ -22,7 +22,8 @@ REMOTE_CONFIG_ROOT = REMOTE_PROJECT_ROOT / "configs" / "experiments"
 VOLUME_NAME = "canopy-spacenet"
 VOLUME_ROOT = Path("/mnt/canopy")
 VOLUME = modal.Volume.from_name(VOLUME_NAME, version=2)
-PILOT_TIMEOUT_SECONDS = 60 * 60
+PILOT_TRAIN_TIMEOUT_SECONDS = 50 * 60
+PILOT_EVALUATION_TIMEOUT_SECONDS = 10 * 60
 
 IMAGE = (
     modal.Image.debian_slim(python_version="3.15")
@@ -175,7 +176,7 @@ def _git_revision() -> str:
     gpu="A10",
     cpu=2,
     memory=16384,
-    timeout=PILOT_TIMEOUT_SECONDS,
+    timeout=PILOT_TRAIN_TIMEOUT_SECONDS,
     volumes={str(VOLUME_ROOT): VOLUME},
 )
 def train_remote(
@@ -282,7 +283,7 @@ def train_remote(
     gpu="A10",
     cpu=2,
     memory=16384,
-    timeout=PILOT_TIMEOUT_SECONDS,
+    timeout=PILOT_EVALUATION_TIMEOUT_SECONDS,
     volumes={str(VOLUME_ROOT): VOLUME},
 )
 def evaluate_remote(
