@@ -7,6 +7,7 @@ checkpoints, metrics, and figures remain implemented in ``src/canopy``.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -40,6 +41,7 @@ IMAGE = (
 )
 
 app = modal.App("canopy-spacenet-training")
+logger = logging.getLogger(__name__)
 
 
 def _volume_relative_path(path: Path, volume_root: Path) -> str:
@@ -196,6 +198,18 @@ def train_remote(
     Returns:
         Run directory relative to the mounted Modal Volume.
     """
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logger.info(
+        "Modal training request received: run_id=%s manifest=%s config=%s "
+        "source_revision=%s",
+        run_id,
+        manifest_relative_path,
+        config_name,
+        source_revision[:12],
+    )
     import torch
 
     from canopy.training.config import load_experiment_config
@@ -210,6 +224,8 @@ def train_remote(
     requested_config = load_experiment_config(config_path)
     snapshot_id = json.loads(manifest_path.read_text(encoding="utf-8"))["snapshot_id"]
     resume_checkpoint = _latest_checkpoint(run_root)
+    if resume_checkpoint is not None:
+        logger.info("Found resume checkpoint: %s", resume_checkpoint)
     if resume_checkpoint is not None:
         checkpoint = torch.load(
             resume_checkpoint, map_location="cpu", weights_only=True
@@ -227,6 +243,10 @@ def train_remote(
         if run_metadata.get("dataset_snapshot_id") != snapshot_id:
             raise ValueError("Modal resume manifest differs from the original snapshot")
         if int(checkpoint["epoch"]) >= int(requested_config["training"]["epochs"]):
+            logger.info(
+                "Run already reached configured epochs; returning completed run: %s",
+                resume_checkpoint.parent,
+            )
             history_path = resume_checkpoint.parent / "history.jsonl"
             curves_path = resume_checkpoint.parent / "training-curves.png"
             if not curves_path.is_file():
@@ -240,9 +260,10 @@ def train_remote(
         "gpu=A10; cpu=2 physical cores; memory=16384 MiB; region=Modal default"
     )
 
-    def persist_checkpoint(_: Path) -> None:
+    def persist_checkpoint(checkpoint_path: Path) -> None:
         """Commit each newly written resume checkpoint to the Modal Volume."""
         VOLUME.commit()
+        logger.info("Committed checkpoint to Modal Volume: %s", checkpoint_path)
 
     run_dir = train_model(
         manifest_path,
@@ -282,6 +303,16 @@ def evaluate_remote(
     Raises:
         ValueError: If the split is unsupported or either path escapes the volume.
     """
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    logger.info(
+        "Modal evaluation request received: manifest=%s run_path=%s split=%s",
+        manifest_relative_path,
+        run_path_relative,
+        split,
+    )
     from canopy.evaluation.runner import evaluate_checkpoint
     from canopy.training.engine import resolve_device
     from canopy.visualisation.training import render_prediction_gallery

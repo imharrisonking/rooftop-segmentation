@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import platform
 import random
@@ -10,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +29,8 @@ from canopy.training.config import load_experiment_config
 from canopy.training.data import SpaceNetDataset, SplitName, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
 from canopy.visualisation.training import render_training_curves
+
+logger = logging.getLogger(__name__)
 
 
 class TrainingError(RuntimeError):
@@ -99,6 +103,13 @@ def train_model(
         ValueError: If the config, manifest, or data splits are invalid.
         OSError: If source data or run outputs cannot be read or written.
     """
+    training_started = time.perf_counter()
+    logger.info(
+        "Starting training setup: manifest=%s config=%s requested_device=%s",
+        manifest_path,
+        config_path,
+        device_name,
+    )
     config = load_experiment_config(config_path)
     config_path = config_path.resolve(strict=True)
     if s3_uri is not None:
@@ -112,8 +123,15 @@ def train_model(
     seed = int(config["experiment"]["seed"])
     _seed_everything(seed, device)
     manifest_path = manifest_path.resolve(strict=True)
+    logger.info("Loading training and validation tiles from %s", manifest_path)
     train_dataset = _make_dataset(manifest_path, "train", config)
     validation_dataset = _make_dataset(manifest_path, "validation", config)
+    logger.info(
+        "Dataset ready: snapshot=%s train_tiles=%d validation_tiles=%d",
+        train_dataset.snapshot_id,
+        len(train_dataset),
+        len(validation_dataset),
+    )
 
     if resume_checkpoint is None:
         run_dir = _create_run_directory(
@@ -158,6 +176,7 @@ def train_model(
     best_iou = -1.0
     best_loss = float("inf")
     if resume_checkpoint is not None:
+        logger.info("Resuming training from checkpoint: %s", resume_checkpoint)
         checkpoint = torch.load(
             resume_checkpoint, map_location=device, weights_only=True
         )
@@ -185,6 +204,16 @@ def train_model(
             torch.cuda.set_rng_state_all(checkpoint["cuda_rng_states"])
 
     total_epochs = int(config["training"]["epochs"])
+    logger.info(
+        "Training run ready: run_dir=%s device=%s epochs=%d batch_size=%d "
+        "num_workers=%d resume=%s",
+        run_dir,
+        device,
+        total_epochs,
+        int(config["dataset"]["batch_size"]),
+        int(config["dataset"]["num_workers"]),
+        resume_checkpoint is not None,
+    )
     if start_epoch > total_epochs:
         raise TrainingError(
             f"Checkpoint is already at epoch {start_epoch - 1}, which reaches "
@@ -193,6 +222,8 @@ def train_model(
 
     history_path = run_dir / "history.jsonl"
     for epoch in range(start_epoch, total_epochs + 1):
+        epoch_started = time.perf_counter()
+        logger.info("Epoch %d/%d started", epoch, total_epochs)
         train_metrics = _train_epoch(
             model,
             train_loader,
@@ -225,6 +256,12 @@ def train_model(
                 },
                 run_dir / "best_model.json",
             )
+            logger.info(
+                "New best model: epoch=%d validation_iou=%.5f validation_loss=%.5f",
+                epoch,
+                val_iou,
+                val_loss,
+            )
 
         epoch_record = {
             "epoch": epoch,
@@ -245,18 +282,33 @@ def train_model(
                 best_loss,
                 train_generator,
             )
+            logger.info(
+                "Saved resume checkpoint: epoch=%d path=%s", epoch, checkpoint_path
+            )
             if checkpoint_callback is not None:
                 checkpoint_callback(checkpoint_path)
             if s3_uri is not None:
                 sync_directory_to_s3(run_dir, f"{s3_uri.rstrip('/')}/{run_dir.name}")
-        print(
-            f"epoch {epoch}/{total_epochs} "
-            f"train_loss={float(train_metrics['loss']):.5f} "
-            f"val_loss={val_loss:.5f} val_iou={val_iou:.5f}"
+        logger.info(
+            "Epoch %d/%d complete in %.1fs: train_loss=%.5f validation_loss=%.5f "
+            "validation_iou=%.5f",
+            epoch,
+            total_epochs,
+            time.perf_counter() - epoch_started,
+            float(train_metrics["loss"]),
+            val_loss,
+            val_iou,
         )
     render_training_curves(history_path, run_dir / "training-curves.png")
+    logger.info("Saved training curves: %s", run_dir / "training-curves.png")
     if s3_uri is not None:
         sync_directory_to_s3(run_dir, f"{s3_uri.rstrip('/')}/{run_dir.name}")
+    logger.info(
+        "Training complete: run_dir=%s epochs=%d elapsed=%.1fs",
+        run_dir,
+        total_epochs,
+        time.perf_counter() - training_started,
+    )
     return run_dir
 
 

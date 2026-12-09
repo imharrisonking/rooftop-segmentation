@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,6 +15,8 @@ from canopy.models.unet import UNet
 from canopy.training.config import validate_experiment_config
 from canopy.training.data import SpaceNetDataset, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
+
+logger = logging.getLogger(__name__)
 
 
 def evaluate_model(
@@ -126,6 +129,12 @@ def evaluate_checkpoint(
         ValueError: If run metadata, configuration, or split inputs are invalid.
         OSError: If the manifest, checkpoint, config, or raster files cannot be read.
     """
+    logger.info(
+        "Starting checkpoint evaluation: split=%s checkpoint=%s device=%s",
+        split,
+        checkpoint_path,
+        device,
+    )
     checkpoint_path = checkpoint_path.resolve(strict=True)
     run_dir = checkpoint_path.parent
     config_path = run_dir / "resolved-config.json"
@@ -144,6 +153,12 @@ def evaluate_checkpoint(
         split,
         image_scale=float(config["dataset"]["image_scale"]),
         augment=False,
+    )
+    logger.info(
+        "Evaluation data ready: snapshot=%s split=%s tiles=%d",
+        dataset.snapshot_id,
+        split,
+        len(dataset),
     )
     model = UNet(base_channels=int(config["model"]["base_channels"])).to(device)
     state_dict = torch.load(checkpoint_path, map_location=device, weights_only=True)
@@ -172,4 +187,15 @@ def evaluate_checkpoint(
         ),
         "metrics": metrics,
     }
+    logger.info(
+        "Evaluation complete: split=%s samples=%d loss=%.5f iou=%.5f "
+        "precision=%.5f recall=%.5f dice=%.5f",
+        split,
+        int(metrics["sample_count"]),
+        float(metrics["loss"]),
+        float(metrics["iou"]),
+        float(metrics["precision"]),
+        float(metrics["recall"]),
+        float(metrics["dice"]),
+    )
     return report, examples

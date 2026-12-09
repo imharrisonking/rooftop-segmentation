@@ -90,6 +90,11 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
     )
+    assert "Starting training setup" in train_result.stderr
+    assert "Dataset ready" in train_result.stderr
+    assert "Epoch 1/1 started" in train_result.stderr
+    assert "Epoch 1/1 complete" in train_result.stderr
+    assert "Saved resume checkpoint" in train_result.stderr
     run_dir = Path(
         next(
             line.removeprefix("Training run: ")
@@ -111,7 +116,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
     assert metadata["environment"]["pytorch"] == torch.__version__
 
     evaluation_dir = tmp_path / "validation"
-    subprocess.run(
+    evaluation_result = subprocess.run(
         [
             executable,
             "evaluate",
@@ -130,6 +135,8 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
     )
+    assert "Starting checkpoint evaluation" in evaluation_result.stderr
+    assert "Evaluation complete" in evaluation_result.stderr
     report = json.loads((evaluation_dir / "metrics.json").read_text(encoding="utf-8"))
     assert report["split"] == "validation"
     assert report["best_epoch"] == 1
