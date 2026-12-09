@@ -1,0 +1,26 @@
+schema_version = 1
+
+[experiment]
+name = "spacenet2-unet-pilot-256"
+seed = 42
+
+[model]
+architecture = "unet"
+base_channels = 16
+
+[dataset]
+image_scale = 2047.0
+guard_band_m = 0.0
+batch_size = 2
+num_workers = 0
+augment = true
+
+[training]
+epochs = 10
+optimizer = "adamw"
+loss = "weighted_bce_with_logits"
+learning_rate = 0.001
+weight_decay = 0.0001
+positive_weight = 10.0
+threshold = 0.5
+checkpoint_interval = 1

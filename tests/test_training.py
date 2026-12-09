@@ -296,11 +296,17 @@ def test_cuda_peak_memory_is_logged_in_gib(
     assert "allocated=2.00 GiB reserved=3.00 GiB" in caplog.text
 
 
-def test_pilot_config_only_shortens_the_baseline_run() -> None:
-    """Keep the pilot model and data settings aligned with the baseline."""
+@pytest.mark.parametrize(
+    ("config_name", "epochs"),
+    (("spacenet2-unet-pilot-128.toml", 5), ("spacenet2-unet-pilot-256.toml", 10)),
+)
+def test_pilot_config_only_shortens_the_baseline_run(
+    config_name: str, epochs: int
+) -> None:
+    """Keep pilot model/data settings aligned with baseline while shortening it."""
     config_dir = Path(__file__).parents[1] / "configs" / "experiments"
     baseline = load_experiment_config(config_dir / "spacenet2-unet-baseline.toml")
-    pilot = load_experiment_config(config_dir / "spacenet2-unet-pilot-128.toml")
+    pilot = load_experiment_config(config_dir / config_name)
 
     assert pilot["model"] == baseline["model"]
     assert pilot["dataset"] == baseline["dataset"]
@@ -309,7 +315,7 @@ def test_pilot_config_only_shortens_the_baseline_run() -> None:
         pilot["training"] | {"epochs": baseline["training"]["epochs"]}
         == baseline["training"]
     )
-    assert pilot["training"]["epochs"] == 5
+    assert pilot["training"]["epochs"] == epochs
 
 
 def test_guard_band_config_must_match_prepared_snapshot(tmp_path: Path) -> None:

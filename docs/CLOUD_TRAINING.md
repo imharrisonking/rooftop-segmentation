@@ -95,6 +95,10 @@ The completed 128-tile pilot used the earlier 200 m guard-band snapshot and the 
 
 The 200 m guard was a conservative geographic embargo, not a requirement of the dataset format. On the downloaded 1,148-pair Paris archive, local preparation found 206 exclusions at 200 m, 128 at 100 m, and 52 at 0 m. Even at 0 m, tiles crossing an exact 5 km cell boundary remain excluded; complete cells are still assigned wholly to one split. The 100 m alternative leaves a 200 m edge-to-edge gap across adjacent split boundaries, while 0 m can place adjacent tiles on either side. The current baseline/pilot configs use 0 m by decision; review the new split map before training. The smoke config remains at 200 m to match its existing fixture workflow.
 
+A second 256-tile, 10-epoch guard-0 pilot snapshot is prepared locally but has not been uploaded or trained: snapshot `2cf7966334c77b6ecdf5e8831ed16ddfa1c2fcd169b521552e325aaed8b92cf2`, with 143 train, 93 validation, and 20 test tiles. Its split map still assigns validation and test to one spatial block each, so its quality signal will remain geographically limited.
+
+For the next quality-focused pilot, use `spacenet2-unet-pilot-256.toml`: 256 stratified tiles, ten epochs, and the same model width/batch size as baseline. More tiles improve sample coverage but do not add new spatial blocks to this AOI; validation quality remains a rough signal. The pilot measures memory/runtime, not final generalization.
+
 ### 4. Train and preserve resumable state
 
 Run the thin adapter, which calls the same `train_model` implementation as the local CLI:
