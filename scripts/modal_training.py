@@ -19,7 +19,7 @@ import modal
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REMOTE_PROJECT_ROOT = Path("/root/canopy")
 REMOTE_CONFIG_ROOT = REMOTE_PROJECT_ROOT / "configs" / "experiments"
-VOLUME_NAME = "canopy-spacenet2-training-v2"
+VOLUME_NAME = "canopy-spacenet"
 VOLUME_ROOT = Path("/mnt/canopy")
 VOLUME = modal.Volume.from_name(VOLUME_NAME, version=2)
 
@@ -38,7 +38,7 @@ IMAGE = (
     )
 )
 
-app = modal.App("canopy-spacenet2-training")
+app = modal.App("canopy-spacenet-training")
 
 
 def _relative_volume_path(value: str) -> Path:

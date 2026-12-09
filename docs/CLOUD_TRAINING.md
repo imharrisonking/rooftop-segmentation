@@ -53,7 +53,7 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 ### 1. Prepare the Modal environment
 
 - Install the project Modal extra with `uv sync --locked --extra training --extra modal` and authenticate the Modal CLI to the confirmed workspace.
-- Create the version-2 persistent Volume with the documented commands below. The wrapper references that named Volume but does not create or delete cloud storage implicitly.
+- Create the version-2 persistent Volume named `canopy-spacenet` with the documented commands below. The backend version is selected separately with `--version=2`, so it is not repeated in the resource name. The wrapper references the named Volume but does not create or delete cloud storage implicitly.
 - Run from a clean Git checkout. The Modal adapter packages the exact `canopy` source and uses `Image.uv_sync` with the locked training extra on Python 3.15.
 - Confirm a Modal A10 GPU is available and that the image can initialize CUDA. A requested `--device cuda` must fail rather than fall back if CUDA is unavailable.
 
@@ -62,9 +62,9 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 - Create a new version-2 volume and upload a prepared snapshot to it. Review the Volume name and destination before creating or replacing cloud data:
 
   ```sh
-  uv run --locked --extra modal modal volume create canopy-spacenet2-training-v2 --version=2
+  uv run --locked --extra modal modal volume create canopy-spacenet --version=2
   uv run --locked --extra modal modal volume put \
-    canopy-spacenet2-training-v2 \
+    canopy-spacenet \
     data/spacenet/prepared/paris-tiny-smoke \
     /datasets/paris-tiny-smoke
   ```

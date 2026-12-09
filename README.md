@@ -115,9 +115,9 @@ For the first full-GPU run, use the thin Modal adapter. It calls Canopy's traini
 
 ```sh
 uv sync --locked --extra training --extra modal
-uv run --locked --extra modal modal volume create canopy-spacenet2-training-v2 --version=2
+uv run --locked --extra modal modal volume create canopy-spacenet --version=2
 uv run --locked --extra modal modal volume put \
-  canopy-spacenet2-training-v2 \
+  canopy-spacenet \
   data/spacenet/prepared/paris-train-v1 \
   /datasets/paris-train-v1
 ```
