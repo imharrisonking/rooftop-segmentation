@@ -80,6 +80,49 @@ The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet nami
 
 Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review the saved map and label gallery on a larger AOI subset before treating the default split as suitable for model benchmarking.
 
+## Train and evaluate the SpaceNet 2 baseline
+
+Install the optional training dependency once:
+
+```sh
+uv sync --locked --extra training
+```
+
+The checked-in `configs/experiments/spacenet2-unet-baseline.toml` defines the initial four-level binary U-Net experiment. It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
+
+For a one-epoch CPU workflow check on the bundled four-tile fixture, prepare the snapshot as above, then run:
+
+```sh
+uv run --locked --extra training canopy train \
+  --manifest data/spacenet/prepared/paris-tiny-smoke/manifest.json \
+  --config configs/experiments/spacenet2-unet-smoke.toml \
+  --device cpu
+```
+
+This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The four tiles contain only one training sample and two validation samples. The command prints a unique run directory under `runs/`, including the best model, resume checkpoint, JSONL history and training-curve PNG. Evaluate the selected model separately:
+
+```sh
+uv run --locked --extra training canopy evaluate \
+  --manifest data/spacenet/prepared/paris-tiny-smoke/manifest.json \
+  --checkpoint runs/<run-id>/best_model.pt \
+  --device cpu \
+  --split validation
+```
+
+Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over observed pixels, plus a fixed prediction gallery with tile IDs and error overlays. A metric denominator of zero scores 1.0; nodata pixels are excluded. Use validation to select the model and threshold. Evaluate `--split test` only after that selection is frozen.
+
+For the first full run, use the same commands and a full prepared snapshot on an AWS GPU:
+
+```sh
+uv run --locked --extra training canopy train \
+  --manifest data/spacenet/prepared/paris-train-v1/manifest.json \
+  --config configs/experiments/spacenet2-unet-baseline.toml \
+  --device cuda \
+  --s3-uri s3://<private-bucket>/canopy/runs
+```
+
+The training loader reads only the local manifest and snapshot. `--s3-uri` is optional and uses the installed AWS CLI to sync the run directory after each configured checkpoint interval; configure credentials through the normal AWS environment or instance role and target a private bucket. A later evaluation of that run also syncs its report and gallery to the same run prefix. Resume with the same manifest and config plus `--resume-checkpoint runs/<run-id>/latest_checkpoint.pt`. The CUDA run and storage permissions must be verified on the target AWS instance; the tiny fixture is only a smoke test.
+
 ## Releases
 
 [Release Please](https://github.com/googleapis/release-please) reads Conventional Commits on `main` and opens or updates a release PR with the changelog and version changes. Review and merge that PR to publish a `vMAJOR.MINOR.PATCH` tag and a [GitHub Release](https://github.com/imharrisonking/canopy/releases). This workflow publishes to GitHub only.

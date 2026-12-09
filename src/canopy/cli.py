@@ -3,10 +3,127 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from canopy.data.spacenet2 import SpaceNetPreparationError, prepare_spacenet2
+
+
+def _train(args: argparse.Namespace) -> int:
+    """Train the U-Net configured for a local prepared snapshot.
+
+    Args:
+        args: Parsed manifest, config, device, run-directory, and resume options.
+
+    Returns:
+        The process status code: zero on success and two on workflow failure.
+    """
+    try:
+        from canopy.training.engine import train_model
+    except ModuleNotFoundError as error:
+        if error.name == "torch":
+            print(
+                "canopy: training dependencies are not installed; run "
+                "`uv sync --locked --extra training`",
+                file=sys.stderr,
+            )
+            return 2
+        raise
+
+    try:
+        run_dir = train_model(
+            manifest_path=args.manifest,
+            config_path=args.config,
+            device_name=args.device,
+            runs_dir=args.runs_dir,
+            resume_checkpoint=args.resume_checkpoint,
+            s3_uri=args.s3_uri,
+        )
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"canopy: {error}", file=sys.stderr)
+        return 2
+
+    print(f"Training run: {run_dir}")
+    print(f"Best model: {run_dir / 'best_model.pt'}")
+    print(f"Resume checkpoint: {run_dir / 'latest_checkpoint.pt'}")
+    print(f"History: {run_dir / 'history.jsonl'}")
+    print(f"Training curves: {run_dir / 'training-curves.png'}")
+    return 0
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    """Evaluate a saved best model and write metrics and prediction examples.
+
+    Args:
+        args: Parsed manifest, checkpoint, device, split, and output options.
+
+    Returns:
+        The process status code: zero on success and two on workflow failure.
+    """
+    try:
+        from canopy.evaluation.runner import evaluate_checkpoint
+        from canopy.training.engine import resolve_device, sync_directory_to_s3
+        from canopy.visualisation.training import render_prediction_gallery
+    except ModuleNotFoundError as error:
+        if error.name == "torch":
+            print(
+                "canopy: training dependencies are not installed; run "
+                "`uv sync --locked --extra training`",
+                file=sys.stderr,
+            )
+            return 2
+        raise
+
+    try:
+        checkpoint = args.checkpoint.resolve(strict=True)
+        output_dir = args.output_dir or checkpoint.parent / "evaluation" / args.split
+        output_dir.mkdir(parents=True, exist_ok=True)
+        report, examples = evaluate_checkpoint(
+            args.manifest,
+            checkpoint,
+            device=resolve_device(args.device),
+            split=args.split,
+            gallery_count=args.gallery_count,
+        )
+        report_path = output_dir / "metrics.json"
+        report_path.write_text(
+            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        gallery_path = output_dir / "prediction-gallery.png"
+        render_prediction_gallery(examples, gallery_path, split=args.split)
+        run_dir = checkpoint.parent
+        run_metadata_path = run_dir / "run.json"
+        if run_metadata_path.is_file():
+            run_metadata = json.loads(run_metadata_path.read_text(encoding="utf-8"))
+            s3_uri = run_metadata.get("s3_uri")
+            if s3_uri:
+                run_s3_uri = f"{s3_uri.rstrip('/')}/{run_dir.name}"
+                if output_dir.resolve().is_relative_to(run_dir.resolve()):
+                    sync_directory_to_s3(run_dir, run_s3_uri)
+                else:
+                    sync_directory_to_s3(
+                        output_dir,
+                        f"{run_s3_uri}/evaluation/{args.split}",
+                    )
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"canopy: {error}", file=sys.stderr)
+        return 2
+
+    metrics = report["metrics"]
+    print(
+        f"Evaluated {report['split']} split from snapshot {report['dataset_snapshot_id']}"
+    )
+    print(
+        "Metrics: "
+        + ", ".join(
+            f"{name}={metrics[name]:.4f}"
+            for name in ("iou", "precision", "recall", "dice")
+        )
+    )
+    print(f"Report: {report_path}")
+    print(f"Prediction gallery: {gallery_path}")
+    return 0
 
 
 def _prepare_spacenet2(args: argparse.Namespace) -> int:
@@ -86,6 +203,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="deterministically sample across splits for a quick local preparation run",
     )
     prepare.set_defaults(handler=_prepare_spacenet2)
+
+    train = subcommands.add_parser("train", help="train the SpaceNet 2 U-Net baseline")
+    train.add_argument("--manifest", type=Path, required=True)
+    train.add_argument("--config", type=Path, required=True)
+    train.add_argument("--device", required=True, choices=("cpu", "mps", "cuda"))
+    train.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    train.add_argument("--resume-checkpoint", type=Path)
+    train.add_argument(
+        "--s3-uri",
+        help="optional private S3 prefix for periodic run-artifact syncing",
+    )
+    train.set_defaults(handler=_train)
+
+    evaluate = subcommands.add_parser(
+        "evaluate", help="evaluate a saved model without retraining"
+    )
+    evaluate.add_argument("--manifest", type=Path, required=True)
+    evaluate.add_argument("--checkpoint", type=Path, required=True)
+    evaluate.add_argument("--device", required=True, choices=("cpu", "mps", "cuda"))
+    evaluate.add_argument(
+        "--split", choices=("validation", "test"), default="validation"
+    )
+    evaluate.add_argument("--output-dir", type=Path)
+    evaluate.add_argument("--gallery-count", type=int, default=9)
+    evaluate.set_defaults(handler=_evaluate)
     return parser
 
 

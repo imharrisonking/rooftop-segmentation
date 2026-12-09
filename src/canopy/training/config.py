@@ -1,0 +1,82 @@
+"""Loading and validation for versioned experiment configurations."""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Any
+
+
+def load_experiment_config(path: Path) -> dict[str, Any]:
+    """Load and validate a Canopy experiment configuration from TOML.
+
+    Args:
+        path: Versioned experiment configuration file.
+
+    Returns:
+        Parsed configuration with its model, dataset, and training settings.
+
+    Raises:
+        ValueError: If required sections or values are invalid.
+        OSError: If the configuration file cannot be read.
+        tomllib.TOMLDecodeError: If the file is not valid TOML.
+    """
+    with path.open("rb") as stream:
+        config = tomllib.load(stream)
+    validate_experiment_config(config)
+    return config
+
+
+def validate_experiment_config(config: dict[str, Any]) -> None:
+    """Check required experiment settings and their supported ranges.
+
+    Args:
+        config: Parsed experiment settings.
+
+    Raises:
+        ValueError: If a required section, key, or value is invalid.
+    """
+    required = {"experiment", "model", "dataset", "training"}
+    missing = required - config.keys()
+    if missing:
+        raise ValueError(
+            f"Experiment config is missing sections: {', '.join(sorted(missing))}"
+        )
+    if config.get("schema_version") != 1:
+        raise ValueError("Experiment config schema_version must be 1")
+
+    experiment = config["experiment"]
+    model = config["model"]
+    dataset = config["dataset"]
+    training = config["training"]
+    if not experiment.get("name"):
+        raise ValueError("experiment.name must be a non-empty string")
+    if int(experiment.get("seed", 0)) < 0:
+        raise ValueError("experiment.seed must be non-negative")
+    if int(model.get("base_channels", 0)) < 1:
+        raise ValueError("model.base_channels must be positive")
+    if model.get("architecture") != "unet":
+        raise ValueError("model.architecture must be 'unet'")
+    if float(dataset.get("image_scale", 0)) <= 0:
+        raise ValueError("dataset.image_scale must be positive")
+    if int(dataset.get("batch_size", 0)) < 1:
+        raise ValueError("dataset.batch_size must be positive")
+    if int(dataset.get("num_workers", -1)) < 0:
+        raise ValueError("dataset.num_workers must be non-negative")
+    if int(training.get("epochs", 0)) < 1:
+        raise ValueError("training.epochs must be positive")
+    if training.get("optimizer") != "adamw":
+        raise ValueError("training.optimizer must be 'adamw'")
+    if training.get("loss") != "weighted_bce_with_logits":
+        raise ValueError("training.loss must be 'weighted_bce_with_logits'")
+    if float(training.get("learning_rate", 0)) <= 0:
+        raise ValueError("training.learning_rate must be positive")
+    if float(training.get("positive_weight", 0)) <= 0:
+        raise ValueError("training.positive_weight must be positive")
+    if float(training.get("weight_decay", 0)) < 0:
+        raise ValueError("training.weight_decay must be non-negative")
+    if int(training.get("checkpoint_interval", 0)) < 1:
+        raise ValueError("training.checkpoint_interval must be positive")
+    threshold = float(training.get("threshold", -1))
+    if not 0 <= threshold <= 1:
+        raise ValueError("training.threshold must be between zero and one")

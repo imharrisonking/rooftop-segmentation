@@ -160,9 +160,10 @@ def _display_rgb(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
     if selected.size == 0:
         return np.zeros_like(rgb)
     low, high = np.percentile(selected, [2, 98], axis=0)
+    constant_channels = high <= low
     high = np.where(high <= low, low + 1, high)
     display = np.clip((rgb - low) / (high - low), 0, 1)
-    display[..., high <= low + 1] = 0.5
+    display[..., constant_channels] = 0.5
     display[~valid] = 0
     return display
 

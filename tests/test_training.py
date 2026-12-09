@@ -1,0 +1,308 @@
+"""CPU smoke and resume coverage for the SpaceNet 2 training workflow."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import pytest
+import torch
+
+from canopy.evaluation.metrics import BinaryCounts
+from canopy.models.unet import UNet
+from canopy.training import engine
+from canopy.training.losses import masked_binary_cross_entropy_sum
+
+
+def _prepare_smoke_snapshot(tmp_path: Path) -> Path:
+    """Prepare the committed real SpaceNet subset for a training test.
+
+    Args:
+        tmp_path: Pytest-owned directory for extracted and prepared data.
+
+    Returns:
+        Path to the prepared snapshot manifest.
+    """
+    fixture_root = Path(__file__).parent / "fixtures" / "spacenet2" / "paris-tiny"
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    with ZipFile(fixture_root / "smoke-data.zip") as archive:
+        root = source_root.resolve()
+        for member in archive.infolist():
+            assert (source_root / member.filename).resolve().is_relative_to(root)
+        archive.extractall(source_root)
+
+    output_dir = tmp_path / "prepared"
+    executable = shutil.which("canopy")
+    assert executable is not None, (
+        "Install Canopy before running the training smoke test"
+    )
+    subprocess.run(
+        [
+            executable,
+            "prepare-spacenet2",
+            "--images-dir",
+            str(source_root / "PS-RGB"),
+            "--labels-dir",
+            str(source_root / "geojson_buildings"),
+            "--output-dir",
+            str(output_dir),
+            "--aoi",
+            "AOI_3_Paris",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return output_dir / "manifest.json"
+
+
+@pytest.mark.integration
+def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
+    """Train one smoke epoch, reload best weights, and save validation evidence."""
+    manifest_path = _prepare_smoke_snapshot(tmp_path)
+    config_path = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-smoke.toml"
+    )
+    executable = shutil.which("canopy")
+    assert executable is not None
+    train_result = subprocess.run(
+        [
+            executable,
+            "train",
+            "--manifest",
+            str(manifest_path),
+            "--config",
+            str(config_path),
+            "--device",
+            "cpu",
+            "--runs-dir",
+            str(tmp_path / "runs"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    run_dir = Path(
+        next(
+            line.removeprefix("Training run: ")
+            for line in train_result.stdout.splitlines()
+            if line.startswith("Training run: ")
+        )
+    )
+    assert (run_dir / "best_model.pt").is_file()
+    assert (run_dir / "best_model.json").is_file()
+    assert (run_dir / "latest_checkpoint.pt").is_file()
+    assert (run_dir / "training-curves.png").is_file()
+    metadata = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    assert metadata["dataset_snapshot_id"]
+    assert metadata["input_resolution"] == [650, 650]
+    assert metadata["device"] == "cpu"
+    assert metadata["seed"] == 42
+    assert metadata["optimizer"] == "adamw"
+    assert metadata["loss"] == "weighted_bce_with_logits"
+    assert metadata["environment"]["pytorch"] == torch.__version__
+
+    evaluation_dir = tmp_path / "validation"
+    subprocess.run(
+        [
+            executable,
+            "evaluate",
+            "--manifest",
+            str(manifest_path),
+            "--checkpoint",
+            str(run_dir / "best_model.pt"),
+            "--device",
+            "cpu",
+            "--split",
+            "validation",
+            "--output-dir",
+            str(evaluation_dir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    report = json.loads((evaluation_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert report["split"] == "validation"
+    assert report["best_epoch"] == 1
+    assert (
+        report["aggregation"] == "micro over all observed pixels in the selected split"
+    )
+    assert {"iou", "precision", "recall", "dice"} <= report["metrics"].keys()
+    assert (evaluation_dir / "prediction-gallery.png").is_file()
+
+    test_dir = tmp_path / "test"
+    subprocess.run(
+        [
+            executable,
+            "evaluate",
+            "--manifest",
+            str(manifest_path),
+            "--checkpoint",
+            str(run_dir / "best_model.pt"),
+            "--device",
+            "cpu",
+            "--split",
+            "test",
+            "--output-dir",
+            str(test_dir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    test_report = json.loads((test_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert test_report["split"] == "test"
+    assert test_report["dataset_snapshot_id"] == report["dataset_snapshot_id"]
+    assert (test_dir / "prediction-gallery.png").is_file()
+
+
+@pytest.mark.integration
+def test_training_resumes_from_latest_checkpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resume a real-data run after a simulated interruption between epochs."""
+    manifest_path = _prepare_smoke_snapshot(tmp_path)
+    source_config = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-smoke.toml"
+    )
+    config_path = tmp_path / "two-epoch-smoke.toml"
+    config_path.write_text(
+        source_config.read_text(encoding="utf-8").replace("epochs = 1", "epochs = 2"),
+        encoding="utf-8",
+    )
+    original_train_epoch = engine._train_epoch
+    calls = 0
+
+    def interrupt_before_second_epoch(
+        *args: object, **kwargs: object
+    ) -> dict[str, float | int]:
+        """Simulate a stop after the first epoch has been checkpointed."""
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("simulated interruption")
+        return original_train_epoch(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "_train_epoch", interrupt_before_second_epoch)
+    runs_dir = tmp_path / "runs"
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        engine.train_model(
+            manifest_path,
+            config_path,
+            device_name="cpu",
+            runs_dir=runs_dir,
+        )
+
+    run_dirs = list(runs_dir.iterdir())
+    assert len(run_dirs) == 1
+    checkpoint_path = run_dirs[0] / "latest_checkpoint.pt"
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    assert checkpoint["epoch"] == 1
+
+    monkeypatch.setattr(engine, "_train_epoch", original_train_epoch)
+    resumed_dir = engine.train_model(
+        manifest_path,
+        config_path,
+        device_name="cpu",
+        runs_dir=runs_dir,
+        resume_checkpoint=checkpoint_path,
+    )
+    history = [
+        json.loads(line)
+        for line in (resumed_dir / "history.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [record["epoch"] for record in history] == [1, 2]
+    assert (resumed_dir / "best_model.pt").is_file()
+
+
+def test_unet_preserves_odd_input_resolution() -> None:
+    """Verify feature upsampling returns logits on the original pixel grid."""
+    model = UNet(base_channels=2)
+    with torch.inference_mode():
+        logits = model(torch.zeros((1, 3, 33, 35)))
+    assert logits.shape == (1, 1, 33, 35)
+
+
+def test_unavailable_cuda_request_does_not_fall_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report an unavailable requested accelerator instead of using CPU."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(engine.TrainingError, match="CUDA is unavailable"):
+        engine.resolve_device("cuda")
+
+
+def test_empty_foreground_metrics_are_defined() -> None:
+    """Treat a correctly predicted all-background split as a perfect score."""
+    counts = BinaryCounts()
+    logits = torch.full((1, 1, 4, 4), -10.0)
+    target = torch.zeros_like(logits)
+    valid = torch.ones_like(logits)
+    counts.update(logits, target, valid, threshold=0.5)
+    metrics = counts.as_metrics()
+    assert metrics["iou"] == 1.0
+    assert metrics["precision"] == 1.0
+    assert metrics["recall"] == 1.0
+    assert metrics["dice"] == 1.0
+
+
+def test_masked_loss_ignores_nodata_pixels() -> None:
+    """Changing predictions at invalid pixels must not change the loss."""
+    valid = torch.tensor([[[[1.0, 0.0], [1.0, 0.0]]]])
+    target = torch.tensor([[[[1.0, 0.0], [0.0, 1.0]]]])
+    first_logits = torch.tensor([[[[0.5, -12.0], [-0.5, 15.0]]]])
+    second_logits = torch.tensor([[[[0.5, 40.0], [-0.5, -35.0]]]])
+    first_loss, first_count = masked_binary_cross_entropy_sum(
+        first_logits, target, valid, positive_weight=10.0
+    )
+    second_loss, second_count = masked_binary_cross_entropy_sum(
+        second_logits, target, valid, positive_weight=10.0
+    )
+    assert first_count == second_count == 2
+    assert torch.equal(first_loss, second_loss)
+
+
+def test_s3_sync_is_opt_in_and_scoped_to_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use AWS CLI only for an explicit S3 URI and avoid deletion semantics."""
+    run_dir = tmp_path / "run-123"
+    run_dir.mkdir()
+    monkeypatch.setattr(engine.shutil, "which", lambda _: None)
+    with pytest.raises(engine.TrainingError, match="requires the AWS CLI"):
+        engine.sync_directory_to_s3(run_dir, "s3://private-bucket/canopy/run-123")
+
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
+        """Record the AWS CLI command without contacting a remote service."""
+        commands.append(command)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(engine.shutil, "which", lambda _: "/usr/bin/aws")
+    monkeypatch.setattr(engine.subprocess, "run", fake_run)
+    engine.sync_directory_to_s3(run_dir, "s3://private-bucket/canopy/runs/run-123")
+    assert commands == [
+        [
+            "/usr/bin/aws",
+            "s3",
+            "sync",
+            str(run_dir),
+            "s3://private-bucket/canopy/runs/run-123",
+            "--no-progress",
+        ]
+    ]

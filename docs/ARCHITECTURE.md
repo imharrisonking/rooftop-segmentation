@@ -1,6 +1,6 @@
 # Canopy architecture
 
-Canopy is an installable Python project with a historical Limehouse rooftop experiment. The first SpaceNet 2 preparation slice is now implemented as `canopy prepare-spacenet2`; training, evaluation, model distribution, and solar PV remain planned. The eventual first training milestone is a reproducible single-GPU baseline; model comparison, public model distribution and two-node training build on it.
+Canopy is an installable Python project with a historical Limehouse rooftop experiment. SpaceNet 2 preparation is implemented as `canopy prepare-spacenet2`, and a local PyTorch U-Net training/evaluation workflow is implemented as the first baseline slice. The full AWS CUDA run, model comparison, public model distribution, and solar PV workflow remain to be completed or evaluated.
 
 ## How the stages fit
 
@@ -39,8 +39,8 @@ For the first full run, download SpaceNet onto the AWS instance and prepare the 
 | Stage | What it saves or hands to the next stage |
 | --- | --- |
 | [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | **Implemented first slice:** `canopy prepare-spacenet2` pairs imagery/GeoJSON, writes a portable, hashed snapshot, and saves a split map and label gallery. Four individually fetched Paris tile pairs have exercised the real-data path. Full-AOI split review and interactive notebook inspection remain. |
-| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | One run directory with dataset snapshot, resolved config, source revision, seed, environment, and training history. Save the model selected on validation separately from the latest resumable checkpoint, which includes optimiser state and training progress. Periodically preserve the resume checkpoint for AWS runs. |
-| [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | A separate command takes a saved checkpoint and manifest and generates metrics and prediction galleries without retraining. Rank candidates by foreground IoU; use precision, recall, and paired examples to explain errors, and report latency and memory as trade-offs. The default deliverable is a Markdown report with saved figures. |
+| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | **Implemented local baseline slice:** `canopy train` reads a snapshot and versioned TOML config, requires an explicit device, records run provenance and history, selects best weights on validation, and periodically saves a separate optimizer-bearing resume checkpoint. Optional S3 sync uses the AWS CLI. A real single-GPU AWS run remains to be verified. |
+| [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | **Implemented baseline evaluator:** `canopy evaluate` reads a saved checkpoint and manifest without retraining and writes nodata-aware micro metrics and a prediction gallery. Model-family comparisons, repeated benchmark runs, and the final Markdown comparison report remain planned. |
 | [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
 | [Solar PV screening](https://github.com/imharrisonking/canopy/issues/9) | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
 
