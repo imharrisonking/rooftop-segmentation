@@ -12,7 +12,10 @@ from torch import nn
 
 from canopy.evaluation.metrics import BinaryCounts
 from canopy.models.unet import UNet
-from canopy.training.config import validate_experiment_config
+from canopy.training.config import (
+    validate_experiment_config,
+    validate_guard_band_matches_manifest,
+)
 from canopy.training.data import SpaceNetDataset, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
 
@@ -142,6 +145,7 @@ def evaluate_checkpoint(
         raise ValueError(f"Checkpoint run is missing {config_path.name}")
     config = json.loads(config_path.read_text(encoding="utf-8"))
     validate_experiment_config(config)
+    validate_guard_band_matches_manifest(config, manifest_path)
     best_metadata_path = run_dir / "best_model.json"
     best_metadata = (
         json.loads(best_metadata_path.read_text(encoding="utf-8"))

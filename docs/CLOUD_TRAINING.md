@@ -1,6 +1,6 @@
 # Cloud training run plan
 
-**Status: smoke training completed; wrapper path fix needs remote verification.** The first invocation failed while importing Rasterio because the slim image lacked `libexpat.so.1`; the image now installs Debian's `libexpat1` package. The follow-up completed its one-epoch training and validation, then failed while converting Canopy's resolved run path to a path relative to Modal's symlinked Volume mount. The wrapper now resolves both paths before making them relative. Rerun with the same run ID to verify it finds the completed checkpoint and returns the Volume-relative path; this fixture is not suitable for model benchmarking.
+**Status: Modal pilot completed; full-AOI baseline pending.** The four-tile smoke exposed a missing Rasterio system library and a symlinked-Volume path-return bug; both are fixed. A five-epoch, 128-tile pilot trained and ran validation evaluation on Modal. Its initial snapshot used a 200 m guard band; current baseline and pilot configs set the guard band to 0 m for future preparations. Existing snapshots and the completed pilot are unchanged.
 
 ## Platform recommendation
 
@@ -83,31 +83,17 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 ### 3. Prepare and upload the full snapshot
 
-- Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
+- Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2 --config configs/experiments/spacenet2-unet-baseline.toml` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. This uses the baseline config's 0 m guard band. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
 - Inspect the manifest, split counts, `previews/split-map.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
 - The Modal function reads the prepared manifest and raster files from the mounted Volume; it does not fetch data during the training loop.
 
-### 3a. Run a budget-bounded pilot before the full baseline
+### 3a. Diagnostic pilot (completed)
 
-Prepare a stratified 128-tile snapshot from the full local AOI archive using `--max-tiles 128`, then inspect its manifest and previews. The checked-in `spacenet2-unet-pilot-128.toml` retains the baseline U-Net width and batch size but limits training to five epochs. This is intended to measure elapsed time and CUDA peak allocated/reserved memory and provide a rough validation signal; it is not a benchmark. For the agreed one-hour cap, the pilot train function is limited to 50 minutes and its separate validation evaluation to 10 minutes. Keep the held-out test split untouched.
+The completed 128-tile pilot used the earlier 200 m guard-band snapshot and the five-epoch baseline-width U-Net. Its split was 74 train, 47 validation, and 7 test tiles across four 5 km blocks (two train blocks, one validation block, and one test block). It measured runtime and CUDA allocator memory, then ran validation evaluation; it was not a benchmark. The train function used 96.4 seconds and peaked at 1.38 GiB allocated / 1.76 GiB reserved. The best validation checkpoint was epoch 5: IoU 0.1765, precision 0.1786, recall 0.9389, Dice 0.3001 on 47 tiles. The held-out test split was not evaluated.
 
-Upload the reviewed snapshot to a dedicated path and run the pilot:
+#### Guard-band sensitivity
 
-```sh
-uv run --locked modal volume put \
-  canopy-spacenet \
-  data/spacenet/prepared/paris-pilot-128 \
-  /datasets/paris-pilot-128
-
-uv run --locked --extra training modal run \
-  scripts/modal_training.py \
-  --action train \
-  --manifest datasets/paris-pilot-128/manifest.json \
-  --config spacenet2-unet-pilot-128.toml \
-  --run-id modal-pilot-128
-```
-
-Review the logged epoch durations, peak CUDA memory, validation history and gallery. Evaluate the validation split separately if needed, and keep the total compute/storage/transfer within the agreed $5 and one-hour pilot cap before proceeding to the full 30-epoch baseline.
+The 200 m guard was a conservative geographic embargo, not a requirement of the dataset format. On the downloaded 1,148-pair Paris archive, local preparation found 206 exclusions at 200 m, 128 at 100 m, and 52 at 0 m. Even at 0 m, tiles crossing an exact 5 km cell boundary remain excluded; complete cells are still assigned wholly to one split. The 100 m alternative leaves a 200 m edge-to-edge gap across adjacent split boundaries, while 0 m can place adjacent tiles on either side. The current baseline/pilot configs use 0 m by decision; review the new split map before training. The smoke config remains at 200 m to match its existing fixture workflow.
 
 ### 4. Train and preserve resumable state
 

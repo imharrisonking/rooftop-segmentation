@@ -43,7 +43,7 @@ uv run --locked --extra notebooks jupyter lab
 
 ## Prepare a SpaceNet 2 snapshot
 
-`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the configurable guard band are reported and omitted.
+`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the guard band are reported and omitted. Pass `--config configs/experiments/<experiment>.toml` to use its `dataset.guard_band_m`; an explicit `--guard-band-m` overrides that value. Without either, the preparation default remains 200 m.
 
 ## Real SpaceNet smoke fixture
 
@@ -55,6 +55,7 @@ To inspect the prepared snapshot yourself without downloading the full archive, 
 python -m zipfile -e tests/fixtures/spacenet2/paris-tiny/smoke-data.zip \
   data/raw-inputs/spacenet2/paris-tiny
 uv run --locked canopy prepare-spacenet2 \
+  --config configs/experiments/spacenet2-unet-smoke.toml \
   --aoi AOI_3_Paris \
   --images-dir data/raw-inputs/spacenet2/paris-tiny/PS-RGB \
   --labels-dir data/raw-inputs/spacenet2/paris-tiny/geojson_buildings \
@@ -69,6 +70,7 @@ The official AOI 3 Paris training archive is 5.3 GB. [Download and license detai
 
 ```sh
 uv run --locked canopy prepare-spacenet2 \
+  --config configs/experiments/spacenet2-unet-baseline.toml \
   --aoi AOI_3_Paris \
   --images-dir /path/to/AOI_3_Paris_Train/PS-RGB \
   --labels-dir /path/to/AOI_3_Paris_Train/geojson/buildings \
@@ -76,7 +78,7 @@ uv run --locked canopy prepare-spacenet2 \
   --max-tiles 30
 ```
 
-The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the 200 m guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
+The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the configured guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
 
 Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review the saved map and label gallery on a larger AOI subset before treating the default split as suitable for model benchmarking.
 

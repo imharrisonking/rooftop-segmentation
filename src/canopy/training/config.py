@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,8 @@ def validate_experiment_config(config: dict[str, Any]) -> None:
         raise ValueError("model.architecture must be 'unet'")
     if float(dataset.get("image_scale", 0)) <= 0:
         raise ValueError("dataset.image_scale must be positive")
+    if "guard_band_m" in dataset and float(dataset["guard_band_m"]) < 0:
+        raise ValueError("dataset.guard_band_m must be non-negative")
     if int(dataset.get("batch_size", 0)) < 1:
         raise ValueError("dataset.batch_size must be positive")
     if int(dataset.get("num_workers", -1)) < 0:
@@ -80,3 +83,35 @@ def validate_experiment_config(config: dict[str, Any]) -> None:
     threshold = float(training.get("threshold", -1))
     if not 0 <= threshold <= 1:
         raise ValueError("training.threshold must be between zero and one")
+
+
+def validate_guard_band_matches_manifest(
+    config: dict[str, Any], manifest_path: Path
+) -> None:
+    """Ensure a configured preparation guard matches the selected snapshot.
+
+    Args:
+        config: Validated experiment configuration.
+        manifest_path: Prepared snapshot manifest used for the run.
+
+    Raises:
+        ValueError: If the config and manifest use different guard distances,
+            or if the manifest does not record its guard distance.
+        OSError: If the manifest cannot be read.
+    """
+    expected = config["dataset"].get("guard_band_m")
+    if expected is None:
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    try:
+        actual = manifest["preparation"]["spatial_split"]["guard_band_m"]
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            "Snapshot manifest is missing spatial_split.guard_band_m"
+        ) from error
+    if float(actual) != float(expected):
+        raise ValueError(
+            "Experiment config guard_band_m="
+            f"{float(expected):g} differs from snapshot manifest guard_band_m="
+            f"{float(actual):g}"
+        )

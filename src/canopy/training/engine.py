@@ -24,7 +24,10 @@ from torch import nn
 from canopy.evaluation.metrics import BinaryCounts
 from canopy.evaluation.runner import evaluate_model
 from canopy.models.unet import UNet
-from canopy.training.config import load_experiment_config
+from canopy.training.config import (
+    load_experiment_config,
+    validate_guard_band_matches_manifest,
+)
 from canopy.training.data import SpaceNetDataset, SplitName, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
 from canopy.visualisation.training import render_training_curves
@@ -142,6 +145,7 @@ def train_model(
     seed = int(config["experiment"]["seed"])
     _seed_everything(seed, device)
     manifest_path = manifest_path.resolve(strict=True)
+    validate_guard_band_matches_manifest(config, manifest_path)
     logger.info("Loading training and validation tiles from %s", manifest_path)
     train_dataset = _make_dataset(manifest_path, "train", config)
     validation_dataset = _make_dataset(manifest_path, "validation", config)

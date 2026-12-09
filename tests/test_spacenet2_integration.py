@@ -5,12 +5,15 @@ import json
 import os
 import shutil
 import subprocess
+from argparse import Namespace
 from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
 import pytest
 import rasterio
+
+from canopy import cli
 
 SMOKE_SAMPLE_SHA256 = {
     "PS-RGB/SN2_buildings_train_AOI_3_Paris_PS-RGB_img100.tif": "3498b027019c21d15a09cb3afb08059c69ca933481ddde1cf3e8df3ea482af8a",
@@ -62,12 +65,20 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == expected_sha256
 
     output_dir = tmp_path / "paris-smoke-snapshot"
+    config_path = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-smoke.toml"
+    )
     executable = shutil.which("canopy")
     assert executable is not None, "Install Canopy with uv before running this test"
     result = subprocess.run(
         [
             executable,
             "prepare-spacenet2",
+            "--config",
+            str(config_path),
             "--images-dir",
             str(images_dir),
             "--labels-dir",
@@ -87,6 +98,7 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
 
     assert manifest["crs"] == "EPSG:4326"
     assert manifest["split_crs"] == "EPSG:32631"
+    assert manifest["preparation"]["spatial_split"]["guard_band_m"] == 200.0
     assert len({sample["spatial_group"] for sample in manifest["samples"]}) == 3
 
     for sample in manifest["samples"]:
@@ -109,3 +121,56 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
     assert (output_dir / manifest["visualisations"]["split_map"]).is_file()
     assert (output_dir / manifest["visualisations"]["label_gallery"]).is_file()
     assert "Prepared 4 tiles for AOI_3_Paris" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    ((None, 0.0), (100.0, 100.0)),
+)
+def test_prepare_cli_uses_experiment_guard_band(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    override: float | None,
+    expected: float,
+) -> None:
+    """Use dataset.guard_band_m unless the caller explicitly overrides it."""
+    config_path = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-pilot-128.toml"
+    )
+    captured: dict[str, object] = {}
+
+    def fake_prepare_spacenet2(**kwargs):
+        captured.update(kwargs)
+        return {
+            "samples": [],
+            "aoi": "AOI_3_Paris",
+            "snapshot_id": "test-snapshot",
+            "visualisations": {
+                "split_map": "previews/split-map.png",
+                "label_gallery": "previews/label-gallery.png",
+            },
+        }
+
+    monkeypatch.setattr(cli, "prepare_spacenet2", fake_prepare_spacenet2)
+    args = Namespace(
+        images_dir=tmp_path / "images",
+        labels_dir=tmp_path / "labels",
+        output_dir=tmp_path / "snapshot",
+        aoi="AOI_3_Paris",
+        image_product="PS-RGB",
+        source_split="train",
+        block_size_m=5000.0,
+        guard_band_m=override,
+        validation_fraction=0.15,
+        test_fraction=0.15,
+        seed=42,
+        gallery_count=9,
+        max_tiles=128,
+        config=config_path,
+    )
+
+    assert cli._prepare_spacenet2(args) == 0
+    assert captured["guard_band_m"] == expected

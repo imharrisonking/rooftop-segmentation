@@ -140,6 +140,15 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
         The process status code: zero on success and two on preparation failure.
     """
     try:
+        guard_band_m = args.guard_band_m
+        if args.config is not None:
+            from canopy.training.config import load_experiment_config
+
+            config = load_experiment_config(args.config)
+            if guard_band_m is None:
+                guard_band_m = config["dataset"].get("guard_band_m")
+        if guard_band_m is None:
+            guard_band_m = 200.0
         manifest = prepare_spacenet2(
             images_dir=args.images_dir,
             labels_dir=args.labels_dir,
@@ -148,14 +157,14 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
             image_product=args.image_product,
             source_split=args.source_split,
             block_size_m=args.block_size_m,
-            guard_band_m=args.guard_band_m,
+            guard_band_m=float(guard_band_m),
             validation_fraction=args.validation_fraction,
             test_fraction=args.test_fraction,
             seed=args.seed,
             gallery_count=args.gallery_count,
             max_tiles=args.max_tiles,
         )
-    except (OSError, SpaceNetPreparationError) as error:
+    except (OSError, SpaceNetPreparationError, ValueError) as error:
         print(f"canopy: {error}", file=sys.stderr)
         return 2
 
@@ -189,11 +198,20 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--images-dir", type=Path, required=True)
     prepare.add_argument("--labels-dir", type=Path, required=True)
     prepare.add_argument("--output-dir", type=Path, required=True)
+    prepare.add_argument(
+        "--config",
+        type=Path,
+        help="experiment TOML; reads dataset.guard_band_m unless explicitly overridden",
+    )
     prepare.add_argument("--aoi", required=True, help="e.g. AOI_3_Paris")
     prepare.add_argument("--image-product", default="PS-RGB")
     prepare.add_argument("--source-split", default="train", choices=("train", "test"))
     prepare.add_argument("--block-size-m", type=float, default=5000)
-    prepare.add_argument("--guard-band-m", type=float, default=200)
+    prepare.add_argument(
+        "--guard-band-m",
+        type=float,
+        help="override dataset.guard_band_m from --config (default: 200 m)",
+    )
     prepare.add_argument("--validation-fraction", type=float, default=0.15)
     prepare.add_argument("--test-fraction", type=float, default=0.15)
     prepare.add_argument("--seed", type=int, default=42)
