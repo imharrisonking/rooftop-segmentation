@@ -1,6 +1,6 @@
 # Canopy architecture
 
-Canopy is an installable Python project with a historical Limehouse rooftop experiment. The SpaceNet 2 and solar PV stages below describe the **planned** workflow. The first milestone is a reproducible single-GPU baseline; model comparison, public model distribution and two-node training build on it.
+Canopy is an installable Python project with a historical Limehouse rooftop experiment. The first SpaceNet 2 preparation slice is now implemented as `canopy prepare-spacenet2`; training, evaluation, model distribution, and solar PV remain planned. The eventual first training milestone is a reproducible single-GPU baseline; model comparison, public model distribution and two-node training build on it.
 
 ## How the stages fit
 
@@ -38,7 +38,7 @@ For the first full run, download SpaceNet onto the AWS instance and prepare the 
 
 | Stage | What it saves or hands to the next stage |
 | --- | --- |
-| [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | Paired tiles and masks with a relocatable manifest identifying the source, preparation settings, snapshot, and spatial split. Save a split map and sample overlays. One notebook uses the same package helpers for interactive tile inspection. |
+| [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | **Implemented first slice:** `canopy prepare-spacenet2` pairs imagery/GeoJSON, writes a portable, hashed snapshot, and saves a split map and label gallery. Four individually fetched Paris tile pairs have exercised the real-data path. Full-AOI split review and interactive notebook inspection remain. |
 | [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | One run directory with dataset snapshot, resolved config, source revision, seed, environment, and training history. Save the model selected on validation separately from the latest resumable checkpoint, which includes optimiser state and training progress. Periodically preserve the resume checkpoint for AWS runs. |
 | [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | A separate command takes a saved checkpoint and manifest and generates metrics and prediction galleries without retraining. Rank candidates by foreground IoU; use precision, recall, and paired examples to explain errors, and report latency and memory as trade-offs. The default deliverable is a Markdown report with saved figures. |
 | [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
@@ -61,7 +61,8 @@ canopy/
 │   ├── visualisation/         split maps, overlays and prediction galleries
 │   └── solar/                 area-based PV screening
 ├── configs/experiments/       versioned experiment configs
-├── tests/                     smoke tests and small, synthetic fixtures
+├── tests/                     package checks and attributed real-data smoke fixture
+│   └── fixtures/spacenet2/    small CC BY-SA 4.0 sample with provenance/checksums
 ├── notebooks/                 one planned data-inspection notebook
 │   └── legacy/                original Limehouse experiment and its environment files
 ├── docs/                      project manual and, later, selected results write-ups

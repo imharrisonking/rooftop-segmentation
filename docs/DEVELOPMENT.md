@@ -14,3 +14,55 @@ Use the [root README](../README.md) to get running, the [project map](CONTENTS.m
 Update the relevant manual page alongside the code when you change what a term means, what a stage promises, or how to judge the output. For example, adding a new mask class changes the footprint page; altering how tiles are held out changes the testing page. A helper rename that changes none of those things usually needs no manual edit.
 
 Keep shared rules in the root guide and record directory-specific rules in a nested `AGENTS.md` only when they add something useful. Use a nearby README for human orientation. Link to existing explanations when they apply.
+
+## Python docstrings
+
+Write useful docstrings for public functions, classes, and modules. Follow the [Sphinx Google-style example](https://www.sphinx-doc.org/en/master/usage/extensions/example_google.html), with PEP 484 annotations as the source of parameter, attribute, and return types. **Do not repeat types in the docstring** when they are present in annotations.
+
+Start with a concise summary. Add a longer description when it clarifies behavior, assumptions, side effects, or important edge cases. Use `Args`, `Returns`, `Yields`, and `Raises` sections as applicable. Describe what each value means rather than restating its name or signature. For classes, document the class purpose and meaningful public attributes; document methods separately when their behavior is not self-evident.
+
+```python
+from collections.abc import Sequence
+from pathlib import Path
+
+
+def select_tile_paths(
+    paths: Sequence[Path], *, max_tiles: int | None = None
+) -> list[Path]:
+    """Select a deterministic subset of tile paths.
+
+    Preserve the input order when selecting a limited subset. If no limit is
+    provided, return every path.
+
+    Args:
+        paths: Candidate tile paths in their established order.
+        max_tiles: Maximum number of paths to return, or ``None`` for all.
+
+    Returns:
+        The selected paths in input order.
+
+    Raises:
+        ValueError: If the limit is less than one.
+    """
+    ...
+```
+
+```python
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class TileSource:
+    """A raster tile paired with its source building annotations.
+
+    Attributes:
+        tile_id: Stable image identifier used to pair the source files.
+        image_path: Path to the source RGB GeoTIFF.
+        labels_path: Path to the source building GeoJSON.
+    """
+
+    tile_id: str
+    image_path: Path
+    labels_path: Path
+```
