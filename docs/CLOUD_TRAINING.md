@@ -1,6 +1,6 @@
 # Cloud training run plan
 
-**Status: smoke attempt blocked during remote startup.** The first Modal invocation failed while importing Rasterio because the slim image lacked `libexpat.so.1`; training did not begin. The image now installs Debian's `libexpat1` package. Rerun the four-tile smoke check to verify image initialization and the training path; it is not suitable for model benchmarking.
+**Status: smoke training completed; wrapper path fix needs remote verification.** The first invocation failed while importing Rasterio because the slim image lacked `libexpat.so.1`; the image now installs Debian's `libexpat1` package. The follow-up completed its one-epoch training and validation, then failed while converting Canopy's resolved run path to a path relative to Modal's symlinked Volume mount. The wrapper now resolves both paths before making them relative. Rerun with the same run ID to verify it finds the completed checkpoint and returns the Volume-relative path; this fixture is not suitable for model benchmarking.
 
 ## Platform recommendation
 

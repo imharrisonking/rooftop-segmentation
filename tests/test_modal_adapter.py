@@ -8,10 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def test_modal_adapter_image_installs_rasterio_system_dependency(
-    monkeypatch,
-) -> None:
-    """Keep the shared library required by Rasterio in the remote image."""
+def test_modal_adapter_image_and_volume_path_handling(monkeypatch, tmp_path) -> None:
+    """Check Rasterio's system library and symlink-safe Volume paths."""
     image_calls = []
 
     class FakeImage:
@@ -69,3 +67,15 @@ def test_modal_adapter_image_installs_rasterio_system_dependency(
     assert namespace["app"].description == "canopy-spacenet-training"
     assert namespace["train_remote"].name == "train_remote"
     assert namespace["evaluate_remote"].name == "evaluate_remote"
+
+    backing_volume = tmp_path / "modal-volume"
+    backing_volume.mkdir()
+    mount_alias = tmp_path / "mnt" / "canopy"
+    mount_alias.parent.mkdir()
+    mount_alias.symlink_to(backing_volume, target_is_directory=True)
+    run_dir = (mount_alias / "runs" / "modal-smoke-1" / "run").resolve()
+    run_dir.mkdir(parents=True)
+
+    assert namespace["_volume_relative_path"](run_dir, mount_alias) == (
+        "runs/modal-smoke-1/run"
+    )

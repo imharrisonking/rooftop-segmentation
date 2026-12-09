@@ -42,6 +42,24 @@ IMAGE = (
 app = modal.App("canopy-spacenet-training")
 
 
+def _volume_relative_path(path: Path, volume_root: Path) -> str:
+    """Return a path relative to the resolved Modal Volume mount.
+
+    Modal may expose the mount through a symlink, while Canopy resolves run
+    directories before returning them. Resolve both sides before comparing.
+
+    Args:
+        path: Existing path inside the mounted Volume.
+        volume_root: The path where the Volume is mounted in the container.
+
+    Returns:
+        POSIX path relative to the Volume root.
+    """
+    resolved_root = volume_root.resolve(strict=True)
+    resolved_path = path.resolve(strict=True)
+    return resolved_path.relative_to(resolved_root).as_posix()
+
+
 def _relative_volume_path(value: str) -> Path:
     """Resolve a user-supplied path beneath the mounted data volume.
 
@@ -214,7 +232,7 @@ def train_remote(
             if not curves_path.is_file():
                 render_training_curves(history_path, curves_path)
             VOLUME.commit()
-            return resume_checkpoint.parent.relative_to(VOLUME_ROOT).as_posix()
+            return _volume_relative_path(resume_checkpoint.parent, VOLUME_ROOT)
 
     os.environ["CANOPY_GIT_REVISION"] = source_revision
     os.environ["CANOPY_CLOUD_PROVIDER"] = "modal"
@@ -235,7 +253,7 @@ def train_remote(
         checkpoint_callback=persist_checkpoint,
     )
     VOLUME.commit()
-    return run_dir.relative_to(VOLUME_ROOT).as_posix()
+    return _volume_relative_path(run_dir, VOLUME_ROOT)
 
 
 @app.function(
@@ -288,7 +306,7 @@ def evaluate_remote(
         examples, output_dir / "prediction-gallery.png", split=split
     )
     VOLUME.commit()
-    return report_path.relative_to(VOLUME_ROOT).as_posix()
+    return _volume_relative_path(report_path, VOLUME_ROOT)
 
 
 @app.local_entrypoint()
