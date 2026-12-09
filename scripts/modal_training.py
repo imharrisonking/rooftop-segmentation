@@ -25,6 +25,7 @@ VOLUME = modal.Volume.from_name(VOLUME_NAME, version=2)
 
 IMAGE = (
     modal.Image.debian_slim(python_version="3.15")
+    .apt_install("libexpat1")
     .uv_sync(
         uv_project_dir=str(PROJECT_ROOT),
         extras=["training"],

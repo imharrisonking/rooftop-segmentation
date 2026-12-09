@@ -1,6 +1,6 @@
 # Cloud training run plan
 
-**Status: planned; no Modal GPU run has been launched.** This plan covers the first full SpaceNet 2 U-Net run on Modal and the checks needed to complete [issue #3](https://github.com/imharrisonking/canopy/issues/3). The four-tile fixture verifies the software path only; it is not suitable for model benchmarking.
+**Status: smoke attempt blocked during remote startup.** The first Modal invocation failed while importing Rasterio because the slim image lacked `libexpat.so.1`; training did not begin. The image now installs Debian's `libexpat1` package. Rerun the four-tile smoke check to verify image initialization and the training path; it is not suitable for model benchmarking.
 
 ## Platform recommendation
 
@@ -60,7 +60,7 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 - Install the project and training extra with `uv sync --locked --extra training` and authenticate the Modal CLI to the confirmed workspace. Modal is a project dependency.
 - Create the version-2 persistent Volume named `canopy-spacenet` with the documented commands below. The backend version is selected separately with `--version=2`, so it is not repeated in the resource name. The wrapper references the named Volume but does not create or delete cloud storage implicitly.
-- Run from a clean Git checkout. The Modal adapter packages the exact `canopy` source and uses `Image.uv_sync` with the locked training extra on Python 3.15.
+- Run from a clean Git checkout. The Modal adapter packages the exact `canopy` source, installs the `libexpat1` system library required by Rasterio, and uses `Image.uv_sync` with the locked training extra on Python 3.15.
 - Confirm a Modal A10 GPU is available and that the image can initialize CUDA. A requested `--device cuda` must fail rather than fall back if CUDA is unavailable.
 
 ### 2. Stage data and run a cloud smoke check
