@@ -16,7 +16,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
 import numpy as np
 import torch
@@ -407,11 +406,11 @@ def _create_run_directory(
     Returns:
         Newly created run directory.
     """
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     name = re.sub(r"[^a-z0-9]+", "-", str(config["experiment"]["name"]).lower()).strip(
         "-"
     )
-    run_id = f"{timestamp}-{name}-{dataset.snapshot_id[:8]}-{uuid4().hex[:6]}"
+    run_id = f"{timestamp}-{name}"
     run_dir = runs_dir.resolve() / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     (run_dir / "resolved-config.json").write_text(

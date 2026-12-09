@@ -13,7 +13,6 @@ import re
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from uuid import uuid4
 
 import modal
 
@@ -364,9 +363,7 @@ def main(
         RuntimeError: If source code is dirty or lacks Git metadata.
     """
     if action == "train":
-        invocation_id = run_id or (
-            f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
-        )
+        invocation_id = run_id or datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
         revision = _git_revision()
         print(f"Modal run ID: {invocation_id}")
         remote_run_path = train_remote.remote(manifest, config, invocation_id, revision)

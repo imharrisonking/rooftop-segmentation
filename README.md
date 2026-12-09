@@ -99,7 +99,7 @@ uv run --locked --extra training canopy train \
   --device cpu
 ```
 
-This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The four tiles contain only one training sample and two validation samples. The command prints a unique run directory under `runs/`, including the best model, resume checkpoint, JSONL history and training-curve PNG. Evaluate the selected model separately:
+This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The four tiles contain only one training sample and two validation samples. The command prints a unique run directory named `<UTC-timestamp>-<experiment>` under `runs/`; the snapshot ID is recorded in its metadata. It contains the best model, resume checkpoint, JSONL history and training-curve PNG. Evaluate the selected model separately:
 
 ```sh
 uv run --locked --extra training canopy evaluate \

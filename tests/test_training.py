@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -102,6 +103,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
             if line.startswith("Training run: ")
         )
     )
+    assert re.fullmatch(r"\d{8}T\d{6}\.\d{6}Z-spacenet2-unet-smoke", run_dir.name)
     assert (run_dir / "best_model.pt").is_file()
     assert (run_dir / "best_model.json").is_file()
     assert (run_dir / "latest_checkpoint.pt").is_file()

@@ -99,7 +99,7 @@ uv run --locked --extra training modal run \
   --config spacenet2-unet-baseline.toml
 ```
 
-The wrapper chooses a stable Modal run ID, commits the Volume after each checkpoint, and resumes from that run's latest checkpoint after a preemption/retry. To manually resume, pass the printed `--run-id` again. The terminal stream and Modal invocation logs show progress; the command prints the Canopy run path as `runs/<modal-run-id>/<canopy-run-directory>`. Durable outputs such as weights, history, config, metadata, and training curves live in the `canopy-spacenet` Volume (logs themselves are not copied into the run directory).
+The wrapper chooses a UTC timestamp as its default Modal run ID (or uses the supplied `--run-id`), commits the Volume after each checkpoint, and resumes from that run's latest checkpoint after a preemption/retry. To manually resume, pass the printed `--run-id` again. The terminal stream and Modal invocation logs show progress; the command prints the Canopy run path as `runs/<modal-run-id>/<canopy-run-directory>`. A new Canopy run folder is named `<UTC-timestamp>-<experiment>`; the full snapshot ID is recorded in `run.json`, not repeated in the folder name. Durable outputs such as weights, history, config, metadata, and training curves live in the `canopy-spacenet` Volume (logs themselves are not copied into the run directory).
 
 For example, find the run folder and download the smoke artifacts locally:
 
