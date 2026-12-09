@@ -8,6 +8,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "matplotlib>=3.10",
+    "modal>=1.7.0",
     "numpy>=2.2",
     "rasterio>=1.5",
 ]
@@ -15,7 +16,6 @@ dependencies = [
 [project.optional-dependencies]
 notebooks = ["jupyterlab>=4"]
 training = ["torch>=2.15"]
-modal = ["modal>=1.1.0"]
 
 [tool.uv.sources]
 torch = [

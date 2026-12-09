@@ -27,7 +27,7 @@ IMAGE = (
     modal.Image.debian_slim(python_version="3.15")
     .uv_sync(
         uv_project_dir=str(PROJECT_ROOT),
-        extras=["training", "modal"],
+        extras=["training"],
         uv_version="0.13.13",
     )
     .add_local_python_source("canopy", copy=True)

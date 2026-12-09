@@ -248,14 +248,12 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
+    { name = "modal" },
     { name = "numpy" },
     { name = "rasterio" },
 ]
 
 [package.optional-dependencies]
-modal = [
-    { name = "modal" },
-]
 notebooks = [
     { name = "jupyterlab" },
 ]
@@ -275,14 +273,14 @@ dev = [
 requires-dist = [
     { name = "jupyterlab", marker = "extra == 'notebooks'", specifier = ">=4" },
     { name = "matplotlib", specifier = ">=3.10" },
-    { name = "modal", marker = "extra == 'modal'", specifier = ">=1.1.0" },
+    { name = "modal", specifier = ">=1.7.0" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "rasterio", specifier = ">=1.5" },
     { name = "torch", marker = "sys_platform == 'darwin' and extra == 'training'", specifier = ">=2.15", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'training'", specifier = ">=2.15" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'training'", specifier = ">=2.15", index = "https://download.pytorch.org/whl/cu132" },
 ]
-provides-extras = ["notebooks", "training", "modal"]
+provides-extras = ["notebooks", "training"]
 
 [package.metadata.requires-dev]
 dev = [
