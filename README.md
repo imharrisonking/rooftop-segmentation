@@ -132,18 +132,28 @@ uv run --locked --extra training modal run \
   --config spacenet2-unet-baseline.toml
 ```
 
-The wrapper commits the Modal Volume after each checkpoint, resumes a retried invocation from its latest checkpoint, and reports the run path. Evaluate validation first; after the checkpoint and settings are frozen, evaluate the test split once:
+The `modal run` terminal stream (and that invocation's logs in Modal) shows the INFO progress traces. On success, the train command prints `Run directory in Modal Volume: runs/<run-id>/<run-folder>`. Training outputs are stored in the `canopy-spacenet` Volume, not in the local checkout. List the smoke run's folder and run validation evaluation using the exact path printed above:
 
 ```sh
+uv run --locked modal volume ls canopy-spacenet runs/modal-smoke-1
+
 uv run --locked --extra training modal run \
   scripts/modal_training.py \
   --action evaluate \
-  --manifest datasets/paris-train-v1/manifest.json \
-  --run-path runs/your-modal-run-id/your-canopy-run-folder \
+  --manifest datasets/paris-smoke/manifest.json \
+  --run-path runs/modal-smoke-1/PASTE-RUN-FOLDER-NAME \
   --split validation
 ```
 
-Change `--split validation` to `--split test` only after model selection. Download reviewed outputs from the Volume with `modal volume get`; do not commit generated run artifacts. The full run and persistent Volume incur usage charges; see the [cloud training plan](docs/CLOUD_TRAINING.md) for the estimate, volume setup, and EC2 alternative.
+On success, evaluation prints `Evaluation report in Modal Volume: ...` and writes `evaluation/validation/metrics.json` and `prediction-gallery.png` under that run folder. Download the run artifacts, including training curves and evaluation outputs, with:
+
+```sh
+uv run --locked modal volume get canopy-spacenet \
+  runs/modal-smoke-1 \
+  ./modal-smoke-1-results
+```
+
+The run folder contains `run.json`, `history.jsonl`, `best_model.json`, `best_model.pt`, and `latest_checkpoint.pt`, among other config and plot files. `best_model.pt` is the selected weights-only model; `latest_checkpoint.pt` also contains optimizer and RNG state for resuming training. Change `--split validation` to `--split test` only after model selection. Do not commit generated run artifacts. The full run and persistent Volume incur usage charges; see the [cloud training plan](docs/CLOUD_TRAINING.md) for the estimate, volume setup, and EC2 alternative.
 
 ## Releases
 

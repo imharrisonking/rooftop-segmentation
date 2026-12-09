@@ -99,7 +99,16 @@ uv run --locked --extra training modal run \
   --config spacenet2-unet-baseline.toml
 ```
 
-The wrapper chooses a stable Modal run ID, commits the Volume after each checkpoint, and resumes from that run's latest checkpoint after a preemption/retry. To manually resume, pass the printed `--run-id` again. It reports the Canopy run path as `runs/<modal-run-id>/<canopy-run-directory>`; the best model, resume checkpoint, logs, config, metadata, and training curves live there.
+The wrapper chooses a stable Modal run ID, commits the Volume after each checkpoint, and resumes from that run's latest checkpoint after a preemption/retry. To manually resume, pass the printed `--run-id` again. The terminal stream and Modal invocation logs show progress; the command prints the Canopy run path as `runs/<modal-run-id>/<canopy-run-directory>`. Durable outputs such as weights, history, config, metadata, and training curves live in the `canopy-spacenet` Volume (logs themselves are not copied into the run directory).
+
+For example, find the run folder and download the smoke artifacts locally:
+
+```sh
+uv run --locked modal volume ls canopy-spacenet runs/modal-smoke-1
+uv run --locked modal volume get canopy-spacenet \
+  runs/modal-smoke-1 \
+  ./modal-smoke-1-results
+```
 
 Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GPU/region, start/end time, and total cost. Do not copy credentials into it. Record the run ID, snapshot ID, commit, and command. Check `run.json`, these notes, and the saved history before evaluating.
 
@@ -107,7 +116,7 @@ Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GP
 
 - Review validation metrics and the prediction gallery first. Model selection and any threshold choice belong on validation.
 - Use the wrapper with `--action evaluate --split validation` first. Once the checkpoint and settings are frozen, run it with `--split test` exactly once for the benchmark result.
-- Download the run directory from the Volume and verify the config, metadata, history, checkpoint, metrics, and galleries are readable.
+- After evaluation, download the run directory from the Volume and verify the config, metadata, history, checkpoint, metrics, and galleries are readable. The evaluator's returned path points to `evaluation/<split>/metrics.json`; the prediction gallery is beside it.
 - In the PR, attach the split map, training curves, and selected validation/test examples with captions that state the snapshot, split, run/config/checkpoint, and what to inspect. Clearly label smoke outputs versus full-AOI results.
 
 ### 6. Clean up
