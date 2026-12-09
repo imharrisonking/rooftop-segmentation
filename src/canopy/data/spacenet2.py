@@ -32,7 +32,13 @@ _CHUNK_SIZE = 1024 * 1024
 
 @dataclass(frozen=True)
 class TileSource:
-    """An imagery tile paired with its per-tile GeoJSON label."""
+    """An imagery tile paired with its per-tile GeoJSON label.
+
+    Attributes:
+        tile_id: Stable AOI and image-index identifier used for pairing.
+        image_path: Path to the source RGB GeoTIFF.
+        label_path: Path to the matching source GeoJSON.
+    """
 
     tile_id: str
     image_path: Path
@@ -41,7 +47,20 @@ class TileSource:
 
 @dataclass(frozen=True)
 class TileMetadata:
-    """Georeferencing and split-group information read from one tile."""
+    """Georeferencing and split-group information read from one tile.
+
+    Attributes:
+        source: Paired input paths and stable tile identifier.
+        crs: Coordinate reference system used by the source image.
+        transform: Affine transform mapping pixels to source coordinates.
+        width: Source image width in pixels.
+        height: Source image height in pixels.
+        split_crs: Projected metre-based CRS used to assign spatial blocks.
+        bounds_m: Source image bounds transformed to the split CRS.
+        cell: Integer grid coordinates of the assigned spatial block.
+        cell_bounds: Spatial block bounds in the split CRS.
+        eligible: Whether the whole image lies inside the block's guard-band interior.
+    """
 
     source: TileSource
     crs: CRS
@@ -56,11 +75,21 @@ class TileMetadata:
 
 
 class SpaceNetPreparationError(ValueError):
-    """Raised when input files cannot form a safe, aligned dataset snapshot."""
+    """Raised when inputs cannot form a safe, aligned dataset snapshot."""
 
 
 def canonical_aoi(value: str) -> str:
-    """Normalise an AOI such as ``AOI_3_Paris`` for comparison and metadata."""
+    """Normalize an AOI name to the canonical SpaceNet form.
+
+    Args:
+        value: AOI name or filename fragment containing its number and name.
+
+    Returns:
+        A normalized identifier such as ``AOI_3_Paris``.
+
+    Raises:
+        SpaceNetPreparationError: If the value does not contain a valid AOI.
+    """
     match = _AOI_PATTERN.search(value)
     if not match:
         raise SpaceNetPreparationError(
@@ -70,7 +99,17 @@ def canonical_aoi(value: str) -> str:
 
 
 def tile_id_from_name(path: Path) -> str:
-    """Return a stable AOI and image-index ID across SpaceNet RGB products."""
+    """Extract a stable AOI and image-index ID from a SpaceNet filename.
+
+    Args:
+        path: Image or label path whose name contains an AOI and image index.
+
+    Returns:
+        A canonical identifier such as ``AOI_3_Paris_img1``.
+
+    Raises:
+        SpaceNetPreparationError: If the filename lacks an AOI or image index.
+    """
     aoi_match = _AOI_PATTERN.search(path.stem)
     image_match = _IMAGE_PATTERN.search(path.stem)
     if aoi_match is None or image_match is None:
@@ -85,6 +124,18 @@ def tile_id_from_name(path: Path) -> str:
 
 
 def _product_matches(path: Path, product: str) -> bool:
+    """Check whether an image filename matches the requested RGB product.
+
+    Recognized aliases allow ``PS-RGB`` and ``RGB-PanSharpen`` to refer to
+    the same SpaceNet product.
+
+    Args:
+        path: Candidate imagery path.
+        product: Requested product name.
+
+    Returns:
+        Whether the path name contains the product or one of its aliases.
+    """
     aliases = _RGB_PRODUCTS.get(product.lower(), {product.lower()})
     name = path.stem.lower()
     return any(alias in name for alias in aliases)
@@ -96,6 +147,25 @@ def _find_pairs(
     aoi: str,
     image_product: str,
 ) -> list[TileSource]:
+    """Pair imagery and GeoJSON labels for one AOI and RGB product.
+
+    Search recursively below both input directories and identify files by
+    their AOI and image index. Ambiguous pairs and imagery without labels fail
+    rather than silently producing incomplete samples.
+
+    Args:
+        images_dir: Root directory containing source GeoTIFFs.
+        labels_dir: Root directory containing source building annotations.
+        aoi: AOI name used to filter both input collections.
+        image_product: RGB product name used to filter source imagery.
+
+    Returns:
+        Paired sources sorted by their stable tile identifiers.
+
+    Raises:
+        SpaceNetPreparationError: If no imagery is found, a match is ambiguous,
+            or a selected image has no corresponding label.
+    """
     wanted_aoi = canonical_aoi(aoi)
     labels_by_id: dict[str, Path] = {}
     for label_path in sorted(labels_dir.rglob("*.geojson")):
@@ -157,6 +227,25 @@ def _inspect_tile(
     expected_crs: CRS | None,
     split_crs: CRS | None,
 ) -> TileMetadata:
+    """Read image georeferencing and determine its spatial block eligibility.
+
+    Transform image bounds into a projected metre-based CRS, assign the block
+    containing the image center, and exclude images that cross its guard band.
+
+    Args:
+        source: Paired image and label paths for the tile.
+        block_size_m: Side length of each square spatial block.
+        guard_band_m: Margin around each block that tiles must avoid.
+        expected_crs: CRS required for consistency with earlier images, if set.
+        split_crs: Projected CRS to use for spatial grouping, if already chosen.
+
+    Returns:
+        Image metadata including its block and guard-band eligibility.
+
+    Raises:
+        SpaceNetPreparationError: If the image lacks a CRS, is not RGB, uses an
+            unexpected CRS, or cannot be assigned to a metre-based split CRS.
+    """
     with rasterio.open(source.image_path) as image:
         if image.count != 3:
             raise SpaceNetPreparationError(
@@ -230,6 +319,24 @@ def _assign_spatial_splits(
     validation_fraction: float,
     test_fraction: float,
 ) -> dict[tuple[int, int], str]:
+    """Assign complete spatial blocks to train, validation, and test splits.
+
+    Hash the seed and block coordinates to produce a reproducible assignment
+    without depending on process-global random state. Fractions apply to block
+    counts, not tile counts, and each split is kept non-empty.
+
+    Args:
+        metadata: Eligible tile metadata containing distinct spatial blocks.
+        seed: Value used to deterministically order spatial blocks.
+        validation_fraction: Target share of blocks assigned to validation.
+        test_fraction: Target share of blocks assigned to test.
+
+    Returns:
+        A mapping from spatial block coordinates to split names.
+
+    Raises:
+        SpaceNetPreparationError: If fewer than three eligible blocks exist.
+    """
     cells = sorted({tile.cell for tile in metadata})
     if len(cells) < 3:
         raise SpaceNetPreparationError(
@@ -268,7 +375,22 @@ def _assign_spatial_splits(
 def _local_metric_crs(
     source_crs: CRS, bounds: tuple[float, float, float, float]
 ) -> CRS:
-    """Use a local UTM CRS for metre-based block splits when needed."""
+    """Return a suitable projected CRS for metre-based spatial grouping.
+
+    Keep an already projected metre CRS; otherwise derive the local UTM zone
+    from the center of the source bounds.
+
+    Args:
+        source_crs: CRS in which the source bounds are expressed.
+        bounds: Source bounds in left, bottom, right, top order.
+
+    Returns:
+        The source CRS if it is metre-based, or the corresponding local UTM CRS.
+
+    Raises:
+        SpaceNetPreparationError: If the location is outside the UTM latitude
+            range supported by this workflow.
+    """
     if source_crs.is_projected and source_crs.linear_units.lower() in {
         "metre",
         "meter",
@@ -295,6 +417,25 @@ def _select_tile_subset(
     max_tiles: int | None,
     seed: int,
 ) -> list[TileMetadata]:
+    """Choose a deterministic, spatially stratified subset of eligible tiles.
+
+    Allocate the requested sample count across splits, then round-robin across
+    spatial blocks within each split to avoid concentrating the subset in one
+    block.
+
+    Args:
+        metadata: Eligible tiles to choose from.
+        assignments: Split name for each tile's spatial block.
+        max_tiles: Maximum number of tiles, or ``None`` to keep all tiles.
+        seed: Value used to produce stable selection order.
+
+    Returns:
+        Selected tiles sorted by stable tile identifier.
+
+    Raises:
+        SpaceNetPreparationError: If a requested subset cannot represent all
+            splits or has fewer than three tiles.
+    """
     if max_tiles is None or max_tiles >= len(metadata):
         return metadata
     if max_tiles < 3:
@@ -357,6 +498,19 @@ def _select_tile_subset(
 
 
 def _geojson_crs(collection: dict[str, Any], label_path: Path) -> CRS:
+    """Read a GeoJSON CRS declaration, defaulting to RFC 7946 coordinates.
+
+    Args:
+        collection: Parsed GeoJSON object containing an optional legacy CRS.
+        label_path: Source path used to identify invalid declarations.
+
+    Returns:
+        The declared CRS, or EPSG:4326 when the legacy member is absent.
+
+    Raises:
+        SpaceNetPreparationError: If a present CRS declaration is invalid or
+            cannot be interpreted.
+    """
     crs_record = collection.get("crs")
     if crs_record is None:
         # SpaceNet's labels use longitude/latitude coordinates; per RFC 7946,
@@ -388,6 +542,23 @@ def _load_geometries(
     label_path: Path,
     destination_crs: CRS,
 ) -> tuple[list[dict[str, Any]], int]:
+    """Load polygon annotations and reproject them to the image CRS.
+
+    Features without geometries are ignored. Polygon and multipolygon features
+    are retained, and the annotation count includes those geometries before
+    rasterization.
+
+    Args:
+        label_path: GeoJSON file containing the source annotations.
+        destination_crs: CRS to which annotation geometries are transformed.
+
+    Returns:
+        Reprojected GeoJSON geometries and the number of polygon annotations.
+
+    Raises:
+        SpaceNetPreparationError: If the file is unreadable, malformed, contains
+            unsupported geometries, or cannot be transformed.
+    """
     try:
         collection = json.loads(label_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
@@ -438,6 +609,20 @@ def _load_geometries(
 
 
 def _copy_and_hash(source: Path, destination: Path) -> str:
+    """Copy a source file and return the SHA-256 digest of its contents.
+
+    Create destination parents as needed and preserve source file metadata.
+
+    Args:
+        source: Existing file to copy and hash.
+        destination: Path at which to write the copy.
+
+    Returns:
+        Lowercase hexadecimal SHA-256 digest of the copied bytes.
+
+    Raises:
+        OSError: If the source cannot be read or the destination cannot be written.
+    """
     digest = hashlib.sha256()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with source.open("rb") as src, destination.open("wb") as dst:
@@ -451,6 +636,26 @@ def _copy_and_hash(source: Path, destination: Path) -> str:
 def _write_mask(
     tile: TileMetadata, label_path: Path, destination: Path
 ) -> tuple[str, str, int, int]:
+    """Rasterize one tile's building labels and write its aligned mask.
+
+    The mask uses 1 for buildings, 0 for observed background, and 255 for
+    image nodata. The returned checksums cover the source labels and output
+    mask respectively.
+
+    Args:
+        tile: Image metadata and source paths for the tile.
+        label_path: GeoJSON annotations to rasterize.
+        destination: Output path for the one-band mask GeoTIFF.
+
+    Returns:
+        Label checksum, mask checksum, annotation count, and foreground pixel
+        count, in that order.
+
+    Raises:
+        SpaceNetPreparationError: If the image has no valid pixels, labels do
+            not rasterize onto valid image pixels, or rasterization fails.
+        OSError: If inputs cannot be read or the mask cannot be written.
+    """
     geometries, annotation_count = _load_geometries(label_path, tile.crs)
     with rasterio.open(tile.source.image_path) as image:
         valid = image.dataset_mask() > 0
@@ -508,6 +713,17 @@ def _write_mask(
 
 
 def _sha256_file(path: Path) -> str:
+    """Compute the SHA-256 digest of a file without loading it all at once.
+
+    Args:
+        path: File to read.
+
+    Returns:
+        Lowercase hexadecimal SHA-256 digest.
+
+    Raises:
+        OSError: If the file cannot be opened or read.
+    """
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         while chunk := stream.read(_CHUNK_SIZE):
@@ -531,7 +747,37 @@ def prepare_spacenet2(
     gallery_count: int = 9,
     max_tiles: int | None = None,
 ) -> dict[str, Any]:
-    """Create a portable SpaceNet 2 snapshot and geographically grouped split."""
+    """Create a portable SpaceNet 2 snapshot with geographically grouped splits.
+
+    Pair source imagery with per-tile annotations, rasterize masks on the exact
+    image grid, assign complete projected spatial blocks to splits, and write
+    a manifest with checksums and preview figures. The output is staged and
+    moved into place only after the snapshot is complete; an existing output
+    path is never overwritten.
+
+    Args:
+        images_dir: Root directory containing SpaceNet RGB GeoTIFFs.
+        labels_dir: Root directory containing per-tile building GeoJSON files.
+        output_dir: New directory in which to create the prepared snapshot.
+        aoi: SpaceNet AOI identifier used to select matching sources.
+        image_product: RGB product name, such as ``PS-RGB``.
+        source_split: Source archive split recorded in the manifest.
+        block_size_m: Side length of projected spatial split blocks.
+        guard_band_m: Distance from block edges at which tiles are excluded.
+        validation_fraction: Target share of spatial blocks assigned to validation.
+        test_fraction: Target share of spatial blocks assigned to test.
+        seed: Seed used for stable split assignment and preview selection.
+        gallery_count: Maximum number of samples rendered in the label gallery.
+        max_tiles: Optional maximum tile count for a stratified local subset.
+
+    Returns:
+        The complete snapshot manifest written to ``manifest.json``.
+
+    Raises:
+        SpaceNetPreparationError: If inputs are invalid, no safe spatial split
+            can be formed, or the output path already exists.
+        OSError: If source data cannot be read or snapshot files cannot be written.
+    """
     images_dir = images_dir.resolve(strict=True)
     labels_dir = labels_dir.resolve(strict=True)
     output_dir = output_dir.resolve()
@@ -726,6 +972,15 @@ def prepare_spacenet2(
 
 
 def _space_net_archive_name(aoi: str, source_split: str) -> str:
+    """Build the official archive filename for an AOI and source split.
+
+    Args:
+        aoi: SpaceNet AOI identifier.
+        source_split: Archive split, normally ``train`` or ``test``.
+
+    Returns:
+        The conventional SpaceNet archive filename.
+    """
     normalized = canonical_aoi(aoi)
     if source_split == "train":
         return f"SN2_buildings_train_{normalized}.tar.gz"

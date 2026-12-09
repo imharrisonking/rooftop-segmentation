@@ -10,6 +10,17 @@ from canopy.data.spacenet2 import SpaceNetPreparationError, prepare_spacenet2
 
 
 def _prepare_spacenet2(args: argparse.Namespace) -> int:
+    """Run SpaceNet preparation and report the resulting snapshot.
+
+    Convert expected preparation and filesystem errors into a concise CLI
+    message. On success, print the snapshot ID, split counts, and preview paths.
+
+    Args:
+        args: Parsed command-line options for the preparation subcommand.
+
+    Returns:
+        The process status code: zero on success and two on preparation failure.
+    """
     try:
         manifest = prepare_spacenet2(
             images_dir=args.images_dir,
@@ -46,6 +57,11 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser for Canopy's command-line interface.
+
+    Returns:
+        A parser with the available subcommands and their options.
+    """
     parser = argparse.ArgumentParser(prog="canopy")
     subcommands = parser.add_subparsers(dest="command", required=True)
     prepare = subcommands.add_parser(
@@ -74,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Parse command-line arguments and dispatch to the selected command.
+
+    Returns:
+        The selected command's process status code.
+    """
     args = build_parser().parse_args()
     return args.handler(args)
 

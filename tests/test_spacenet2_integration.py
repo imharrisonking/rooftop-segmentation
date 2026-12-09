@@ -28,7 +28,8 @@ EXPECTED_SPLITS = {100: "train", 300: "test", 1000: "validation", 1648: "validat
 
 
 @pytest.mark.integration
-def test_real_spacenet2_smoke_subset(tmp_path):
+def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
+    """Run the preparation CLI against checksum-pinned real SpaceNet tiles."""
     external_root = os.environ.get("CANOPY_SPACENET_SMOKE_DIR")
     if external_root:
         source_root = Path(external_root)

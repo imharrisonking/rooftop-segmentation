@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import numpy as np
 import rasterio
 
 
-def _pyplot():
+def _pyplot() -> ModuleType:
+    """Load Matplotlib with a non-interactive backend for saved figures.
+
+    Import lazily so preparing data without rendering does not initialize the
+    plotting library or require a display server.
+
+    Returns:
+        Matplotlib's pyplot module configured to use the Agg backend.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -19,7 +28,16 @@ def _pyplot():
 
 
 def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
-    """Save a map of image tile bounds colored by their assigned split."""
+    """Save a map showing spatial blocks, tile bounds, and assigned splits.
+
+    The figure distinguishes train, validation, and test tiles, and marks
+    excluded guard-band tiles. Its extent and labels use the split CRS recorded
+    in the manifest.
+
+    Args:
+        manifest: Prepared snapshot manifest with sample and exclusion bounds.
+        output_path: Destination PNG path; parent directories are created.
+    """
     plt = _pyplot()
     colors = {"train": "#2d8a57", "validation": "#e2a72e", "test": "#bb4b4b"}
     fig, axis = plt.subplots(figsize=(10, 8))
@@ -124,6 +142,19 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
 
 
 def _display_rgb(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    """Normalize a band-first RGB image for display and mask nodata pixels.
+
+    Each channel is contrast-stretched between its 2nd and 98th percentiles
+    over valid pixels. Invalid pixels are rendered black.
+
+    Args:
+        image: RGB array with shape ``(bands, height, width)``.
+        valid: Boolean array identifying observed pixels.
+
+    Returns:
+        Float RGB array with shape ``(height, width, bands)`` and values from
+        zero to one.
+    """
     rgb = np.moveaxis(image.astype(np.float32), 0, -1)
     selected = rgb[valid]
     if selected.size == 0:
@@ -144,7 +175,19 @@ def render_label_gallery(
     max_samples: int = 9,
     seed: int = 42,
 ) -> None:
-    """Save image, footprint-mask and overlay examples from every split."""
+    """Save representative RGB, footprint-mask, and overlay examples.
+
+    Select at least one tile from each non-empty split, then fill the remaining
+    gallery slots deterministically. Each sample is shown as imagery, mask,
+    and an overlay to support visual alignment checks.
+
+    Args:
+        manifest: Prepared snapshot manifest containing sample paths and counts.
+        snapshot_dir: Root directory containing the prepared images and masks.
+        output_path: Destination PNG path; parent directories are created.
+        max_samples: Maximum number of tiles to include in the gallery.
+        seed: Value used to choose the first sample from each split.
+    """
     plt = _pyplot()
     samples = manifest["samples"]
     by_split = {

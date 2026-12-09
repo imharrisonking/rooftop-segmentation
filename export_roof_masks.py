@@ -1,13 +1,32 @@
 """Export binary rooftop masks from LabelMe polygons in image coordinates."""
 
+from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path, PureWindowsPath
+from typing import Any
 
 from PIL import Image, ImageDraw
 
 
-def rasterize_roofs(annotation, size):
+def rasterize_roofs(annotation: dict[str, Any], size: tuple[int, int]) -> Image.Image:
+    """Rasterize roof polygons from one LabelMe annotation.
+
+    Only shapes labelled ``roof`` are included. Their points are interpreted
+    in source-image pixel coordinates.
+
+    Args:
+        annotation: Parsed LabelMe object containing image shapes.
+        size: Output mask dimensions in width, height order.
+
+    Returns:
+        A single-channel mask with roof pixels set to 255 and other pixels zero.
+
+    Raises:
+        ValueError: If a roof shape is not a polygon with at least three points.
+        KeyError: If required LabelMe shape fields are missing.
+    """
     mask = Image.new("L", size, 0)
     draw = ImageDraw.Draw(mask)
     for shape in annotation["shapes"]:
@@ -22,7 +41,15 @@ def rasterize_roofs(annotation, size):
     return mask
 
 
-def main():
+def main() -> None:
+    """Export masks for matching LabelMe annotations and source images.
+
+    Read annotation files from the command-line directory, validate their
+    corresponding image names and dimensions, and save one PNG mask per file.
+
+    Raises:
+        SystemExit: If arguments are invalid or an input cannot be processed.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "annotations", type=Path, help="Directory of LabelMe *_mask.json files"
