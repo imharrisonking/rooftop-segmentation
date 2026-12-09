@@ -22,6 +22,12 @@ For an EC2 alternative, the Linux shared-tenancy `g5.xlarge` in US East (N. Virg
 
 SageMaker remains an option if managed, repeated training jobs become valuable; its jobs require configuration such as an execution role, compute selection, S3 inputs, and output configuration ([SageMaker training-job guide](https://docs.aws.amazon.com/sagemaker/latest/dg/customizing-models-training-jobs.html)). Hugging Face is better treated as a later model-distribution/demo destination: keep training independent, then publish reviewed weights to a [model repository](https://huggingface.co/docs/hub/models-the-hub) and build an app separately with [Spaces](https://huggingface.co/docs/hub/spaces) if needed.
 
+## Data storage choice
+
+Use the Modal Volume as the active filesystem for the prepared snapshot and run outputs. It is persistent Modal-managed storage, **not an S3-backed volume**. Modal's [`CloudBucketMount`](https://modal.com/docs/guide/cloud-bucket-mounts) can mount S3 separately, including read-only access, but it uses S3 Mountpoint semantics and is optimized for large sequential reads. Canopy reads GeoTIFFs repeatedly across epochs and writes checkpoints atomically using temporary files and rename; Modal documents S3-mount limitations for operations such as rename and append. Therefore, don't put the active training run or checkpoints on a CloudBucketMount.
+
+If the authoritative dataset is already in S3, a read-only mount can be considered for a one-time staging copy into the Modal Volume, after checking credentials, cross-cloud transfer, and access costs. For the initial smoke and baseline, the simpler path is to prepare the snapshot locally once and upload it with `modal volume put`. Keep a separate S3 archive only if it is useful for AWS issue #12 or long-term backup.
+
 Before a Modal run, confirm the Modal workspace, billing/payment setup, execution region preference, and budget cap. If choosing the EC2 alternative, also confirm AWS account, region, GPU quota, and driver compatibility with the locked CUDA wheel; see AWS's [GPU instance guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/gpu-instances-started.html) and [driver compatibility guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/install-nvidia-driver.html).
 
 ## Modern techniques without overdesigning
