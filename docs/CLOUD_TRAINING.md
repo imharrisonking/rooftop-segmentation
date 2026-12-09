@@ -87,6 +87,28 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 - Inspect the manifest, split counts, `previews/split-map.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
 - The Modal function reads the prepared manifest and raster files from the mounted Volume; it does not fetch data during the training loop.
 
+### 3a. Run a budget-bounded pilot before the full baseline
+
+Prepare a stratified 128-tile snapshot from the full local AOI archive using `--max-tiles 128`, then inspect its manifest and previews. The checked-in `spacenet2-unet-pilot-128.toml` retains the baseline U-Net width and batch size but limits training to five epochs. This is intended to measure elapsed time and CUDA peak allocated/reserved memory and provide a rough validation signal; it is not a benchmark. The Modal adapter has a one-hour function timeout for this pilot. Keep the held-out test split untouched.
+
+Upload the reviewed snapshot to a dedicated path and run the pilot:
+
+```sh
+uv run --locked modal volume put \
+  canopy-spacenet \
+  data/spacenet/prepared/paris-pilot-128 \
+  /datasets/paris-pilot-128
+
+uv run --locked --extra training modal run \
+  scripts/modal_training.py \
+  --action train \
+  --manifest datasets/paris-pilot-128/manifest.json \
+  --config spacenet2-unet-pilot-128.toml \
+  --run-id modal-pilot-128
+```
+
+Review the logged epoch durations, peak CUDA memory, validation history and gallery. Evaluate the validation split separately if needed, and keep the total compute/storage/transfer within the agreed $5 and one-hour pilot cap before proceeding to the full 30-epoch baseline.
+
 ### 4. Train and preserve resumable state
 
 Run the thin adapter, which calls the same `train_model` implementation as the local CLI:

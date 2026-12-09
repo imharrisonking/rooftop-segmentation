@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ import torch
 from canopy.evaluation.metrics import BinaryCounts
 from canopy.models.unet import UNet
 from canopy.training import engine
+from canopy.training.config import load_experiment_config
 from canopy.training.losses import masked_binary_cross_entropy_sum
 
 
@@ -258,6 +260,53 @@ def test_unavailable_cuda_request_does_not_fall_back(
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     with pytest.raises(engine.TrainingError, match="CUDA is unavailable"):
         engine.resolve_device("cuda")
+
+
+def test_cuda_peak_memory_is_logged_in_gib(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Report allocator peak memory without requiring a physical CUDA device."""
+    device = SimpleNamespace(type="cuda")
+    calls: list[str] = []
+    monkeypatch.setattr(engine.torch.cuda, "synchronize", lambda _: None)
+    monkeypatch.setattr(
+        engine.torch.cuda,
+        "reset_peak_memory_stats",
+        lambda _: calls.append("reset"),
+    )
+    monkeypatch.setattr(
+        engine.torch.cuda,
+        "max_memory_allocated",
+        lambda _: 2 * 1024**3,
+    )
+    monkeypatch.setattr(
+        engine.torch.cuda,
+        "max_memory_reserved",
+        lambda _: 3 * 1024**3,
+    )
+
+    with caplog.at_level(logging.INFO, logger=engine.__name__):
+        engine._reset_peak_cuda_memory(device)
+        engine._log_peak_cuda_memory(device)
+
+    assert calls == ["reset"]
+    assert "allocated=2.00 GiB reserved=3.00 GiB" in caplog.text
+
+
+def test_pilot_config_only_shortens_the_baseline_run() -> None:
+    """Keep the pilot model and data settings aligned with the baseline."""
+    config_dir = Path(__file__).parents[1] / "configs" / "experiments"
+    baseline = load_experiment_config(config_dir / "spacenet2-unet-baseline.toml")
+    pilot = load_experiment_config(config_dir / "spacenet2-unet-pilot-128.toml")
+
+    assert pilot["model"] == baseline["model"]
+    assert pilot["dataset"] == baseline["dataset"]
+    assert pilot["experiment"]["seed"] == baseline["experiment"]["seed"]
+    assert (
+        pilot["training"] | {"epochs": baseline["training"]["epochs"]}
+        == baseline["training"]
+    )
+    assert pilot["training"]["epochs"] == 5
 
 
 def test_empty_foreground_metrics_are_defined() -> None:

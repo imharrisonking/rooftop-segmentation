@@ -90,6 +90,8 @@ uv sync --locked --extra training
 
 The checked-in `configs/experiments/spacenet2-unet-baseline.toml` defines the initial four-level binary U-Net experiment. It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
 
+For a budget-bounded diagnostic before the full baseline, `spacenet2-unet-pilot-128.toml` keeps the baseline model and batch size but runs five epochs. Prepare a spatially stratified 128-tile snapshot and inspect its splits first. CUDA runs log peak allocated and reserved memory; this pilot is for runtime/memory and rough validation signals, not a benchmark.
+
 For a one-epoch CPU workflow check on the bundled four-tile fixture, prepare the snapshot as above, then run:
 
 ```sh

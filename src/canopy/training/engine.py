@@ -36,6 +36,26 @@ class TrainingError(RuntimeError):
     """Raised when a requested training or evaluation setup is unavailable."""
 
 
+def _reset_peak_cuda_memory(device: torch.device) -> None:
+    """Reset CUDA high-water marks before measuring a training run."""
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+        torch.cuda.reset_peak_memory_stats(device)
+
+
+def _log_peak_cuda_memory(device: torch.device) -> None:
+    """Log CUDA allocator high-water memory in GiB when training on CUDA."""
+    if device.type != "cuda":
+        return
+    torch.cuda.synchronize(device)
+    gib = 1024**3
+    logger.info(
+        "CUDA peak memory so far: allocated=%.2f GiB reserved=%.2f GiB",
+        torch.cuda.max_memory_allocated(device) / gib,
+        torch.cuda.max_memory_reserved(device) / gib,
+    )
+
+
 def resolve_device(name: str) -> torch.device:
     """Validate and return an explicitly requested PyTorch device.
 
@@ -219,6 +239,7 @@ def train_model(
             f"the configured total of {total_epochs} epochs"
         )
 
+    _reset_peak_cuda_memory(device)
     history_path = run_dir / "history.jsonl"
     for epoch in range(start_epoch, total_epochs + 1):
         epoch_started = time.perf_counter()
@@ -298,6 +319,7 @@ def train_model(
             val_loss,
             val_iou,
         )
+        _log_peak_cuda_memory(device)
     render_training_curves(history_path, run_dir / "training-curves.png")
     logger.info("Saved training curves: %s", run_dir / "training-curves.png")
     if s3_uri is not None:
