@@ -1,4 +1,4 @@
-# AWS training run plan
+# Cloud training run plan
 
 **Status: planned; no AWS resources have been launched.** This plan covers the first full SpaceNet 2 U-Net run on one AWS GPU and the checks needed to complete [issue #3](https://github.com/imharrisonking/canopy/issues/3). The four-tile fixture verifies the software path only; it is not suitable for model benchmarking.
 
@@ -9,6 +9,12 @@ Use a single **EC2 GPU instance** for the first AWS run. This is the least disru
 This is a pragmatic recommendation, not a claim that AWS is universally best. Revisit [**SageMaker training jobs**](https://docs.aws.amazon.com/sagemaker/latest/dg/customizing-models-training-jobs.html) if we need managed scheduling, repeated jobs, or service-managed execution and artifact handling; those jobs require job configuration such as an execution role, compute selection, S3 inputs, and output configuration. Hugging Face is better treated as a later model-distribution/demo destination: keep training independent, then publish reviewed weights to a [model repository](https://huggingface.co/docs/hub/models-the-hub) and build an app separately with [Spaces](https://huggingface.co/docs/hub/spaces) if needed.
 
 Do not choose an instance type until the target AWS account, region, GPU quota, available budget, and desired runtime are known. Compare the available one-GPU types and current regional cost, then verify the instance's NVIDIA driver is compatible with the project's locked PyTorch CUDA wheel. AWS's [GPU instance guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/gpu-instances-started.html) describes supported software requirements; its [driver compatibility guide](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/install-nvidia-driver.html) lists supported drivers by instance type.
+
+### Initial size and cost estimate
+
+The current model has about 1.96 million parameters, trains on 650 × 650 RGB tiles with batch size 2, and uses AdamW. Its FP32 Adam moment tensors are roughly 16 MB; activation/workspace memory is the larger unknown. **I would plan for at least 16 GB of GPU memory; 24 GB gives comfortable headroom** for this configuration and follow-up experiments. A provisional, cost-conscious candidate is `g5.xlarge`: one NVIDIA A10G (24 GB marketed GPU memory), 4 vCPUs, and 16 GiB host RAM. This is a starting point, not a final selection; measure actual peak CUDA memory and loading throughput on the smoke run. The [G5 specifications](https://aws.amazon.com/ec2/instance-types/g5/) list the GPU memory and instance sizes.
+
+For a rough compute-only estimate, Linux shared-tenancy `g5.xlarge` in US East (N. Virginia) is listed at about **$1.006 per instance-hour** in public price-list data last fetched 2026-12-08 ([price-list-derived reference](https://gpu.gl/provider/aws/)). That is about **$4 for 4 hours**, **$8 for 8 hours**, or **$10 for 10 hours**. A first-run budget window of 4–8 hours would therefore be roughly $4–$8 for compute, but it is not a runtime prediction: we have not benchmarked a full Paris epoch on CUDA. Measure one full-AOI epoch before deciding whether the 30-epoch config fits that window. Check the [AWS Pricing Calculator](https://calculator.aws/#/createCalculator/ec2-enhancement) for the chosen region and configuration. EBS, S3, data transfer where applicable, taxes, and reruns are additional; idle running time also counts.
 
 ## Modern techniques without overdesigning
 

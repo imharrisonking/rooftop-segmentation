@@ -7,7 +7,7 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 | Page | Read it to understand |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | How the planned local and AWS workflow connects preparation, training, evaluation, model releases and inference. Includes the Mermaid diagram and milestone links. |
-| [AWS training plan](AWS_TRAINING.md) | The proposed one-GPU EC2 run, its prerequisites, validation steps, and the decisions to confirm before launch. |
+| [Cloud training plan](CLOUD_TRAINING.md) | The proposed one-GPU EC2 run, its prerequisites, validation steps, and the decisions to confirm before launch. |
 | [Testing](TESTING.md) | What constitutes evidence for geographic alignment, model quality, and PV screening. |
 | [Development](DEVELOPMENT.md) | Where changes belong and how to keep code, notebooks, results, and the manual in sync. |
 

@@ -32,7 +32,7 @@ flowchart TD
 
 ## The portable run
 
-The first milestone uses a native `uv` environment on both Mac and AWS. Use the same preparation, training and evaluation commands with different amounts of data: a small labelled subset for a CPU smoke run, and a versioned snapshot for the AWS single-GPU baseline. The training command takes a local manifest, a versioned experiment config and an explicit device choice. It should report a missing requested device rather than silently switching to CPU. See the [AWS training plan](AWS_TRAINING.md) for the planned cloud run and pre-launch decisions; no AWS resources have been launched yet.
+The first milestone uses a native `uv` environment on both Mac and AWS. Use the same preparation, training and evaluation commands with different amounts of data: a small labelled subset for a CPU smoke run, and a versioned snapshot for the AWS single-GPU baseline. The training command takes a local manifest, a versioned experiment config and an explicit device choice. It should report a missing requested device rather than silently switching to CPU. See the [cloud training plan](CLOUD_TRAINING.md) for the planned run and pre-launch decisions; no AWS resources have been launched yet.
 
 For the first full run, download SpaceNet onto the AWS instance and prepare the dataset there. Training reads the prepared files from that machine's disk. Use private S3 to preserve AWS checkpoints and results. Cache the prepared snapshot in S3 when other instances need to reuse it. The training loop itself has no storage-service dependency.
 

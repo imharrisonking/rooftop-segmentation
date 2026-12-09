@@ -121,7 +121,7 @@ uv run --locked --extra training canopy train \
   --s3-uri s3://<private-bucket>/canopy/runs
 ```
 
-The training loader reads only the local manifest and snapshot. `--s3-uri` is optional and uses the installed AWS CLI to sync the run directory after each configured checkpoint interval; configure credentials through the normal AWS environment or instance role and target a private bucket. A later evaluation of that run also syncs its report and gallery to the same run prefix. Resume with the same manifest and config plus `--resume-checkpoint runs/<run-id>/latest_checkpoint.pt`. The CUDA run and storage permissions must be verified on the target AWS instance; the tiny fixture is only a smoke test. See the [AWS training plan](docs/AWS_TRAINING.md) for pre-launch checks and the planned full run.
+The training loader reads only the local manifest and snapshot. `--s3-uri` is optional and uses the installed AWS CLI to sync the run directory after each configured checkpoint interval; configure credentials through the normal AWS environment or instance role and target a private bucket. A later evaluation of that run also syncs its report and gallery to the same run prefix. Resume with the same manifest and config plus `--resume-checkpoint runs/<run-id>/latest_checkpoint.pt`. The CUDA run and storage permissions must be verified on the target AWS instance; the tiny fixture is only a smoke test. See the [cloud training plan](docs/CLOUD_TRAINING.md) for pre-launch checks and the planned full run.
 
 ## Releases
 
