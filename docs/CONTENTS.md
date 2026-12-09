@@ -24,6 +24,7 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 - [Notebook README](../notebooks/README.md): human orientation for interactive work and the archived Limehouse experiment.
 - [Notebook AGENTS.md](../notebooks/AGENTS.md): working rules specific to that directory.
 - [Scripts README](../scripts/README.md): orientation for thin provider-specific launch adapters.
+- [Training-engine structure research](research/training-engine-structure.md): first-party source comparison and a scoped refactor recommendation.
 - [Root README](../README.md) and [root AGENTS.md](../AGENTS.md): runnable commands and repository-wide conventions.
 
 Add a new page when a topic has decisions or rules worth recording. A new directory is useful when several pages share a subject.
