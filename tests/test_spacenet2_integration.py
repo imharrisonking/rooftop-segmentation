@@ -119,6 +119,7 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
             assert mask.shape == image.shape
             assert 1 in np.unique(mask.read(1))
     assert (output_dir / manifest["visualisations"]["split_map"]).is_file()
+    assert (output_dir / manifest["visualisations"]["split_map_satellite"]).is_file()
     assert (output_dir / manifest["visualisations"]["label_gallery"]).is_file()
     assert "Prepared 4 tiles for AOI_3_Paris" in result.stdout
 
@@ -150,6 +151,7 @@ def test_prepare_cli_uses_experiment_guard_band(
             "snapshot_id": "test-snapshot",
             "visualisations": {
                 "split_map": "previews/split-map.png",
+                "split_map_satellite": "previews/split-map-satellite.png",
                 "label_gallery": "previews/label-gallery.png",
             },
         }
@@ -167,7 +169,7 @@ def test_prepare_cli_uses_experiment_guard_band(
         validation_fraction=0.15,
         test_fraction=0.15,
         seed=42,
-        gallery_count=9,
+        gallery_count=12,
         max_tiles=128,
         config=config_path,
     )

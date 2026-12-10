@@ -109,7 +109,7 @@ def evaluate_checkpoint(
     *,
     device: torch.device,
     split: Literal["validation", "test"],
-    gallery_count: int = 9,
+    gallery_count: int = 12,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Load a saved best model and evaluate it without running training.
 

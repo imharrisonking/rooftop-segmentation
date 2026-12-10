@@ -43,7 +43,7 @@ uv run --locked --extra notebooks jupyter lab
 
 ## Prepare a SpaceNet 2 snapshot
 
-`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a split map, and an image/mask gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the guard band are reported and omitted. Pass `--config configs/experiments/<experiment>.toml` to use its `dataset.guard_band_m`; an explicit `--guard-band-m` overrides that value. Without either, the preparation default remains 200 m.
+`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a coordinate split map, an RGB-backed split map, and a label gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the guard band are reported and omitted. Pass `--config configs/experiments/<experiment>.toml` to use its `dataset.guard_band_m`; an explicit `--guard-band-m` overrides that value. Without either, the preparation default remains 200 m.
 
 ## Real SpaceNet smoke fixture
 
@@ -80,7 +80,7 @@ uv run --locked canopy prepare-spacenet2 \
 
 The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the configured guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
 
-Inspect `manifest.json`, `previews/split-map.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review the saved map and label gallery on a larger AOI subset before treating the default split as suitable for model benchmarking.
+Inspect `manifest.json`, `previews/split-map.png`, `previews/split-map-satellite.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review both split maps and the label gallery before treating a split as suitable for model benchmarking.
 
 ## Train and evaluate the SpaceNet 2 baseline
 
@@ -92,7 +92,7 @@ uv sync --locked --extra training
 
 The checked-in `configs/experiments/spacenet2-unet-baseline.toml` defines the initial four-level binary U-Net experiment. It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
 
-For a budget-bounded diagnostic before the full baseline, `spacenet2-unet-pilot-256.toml` keeps the baseline model and batch size but runs ten epochs on a spatially stratified 256-tile snapshot. CUDA runs log peak allocated and reserved memory. This gives a somewhat stronger learning/validation signal than the completed 128-tile pilot, but is still not a benchmark.
+For a budget-bounded diagnostic before the full baseline, `spacenet2-unet-pilot-256.toml` keeps the baseline model and batch size but runs ten epochs on a spatially stratified 256-tile snapshot. CUDA runs log peak allocated and reserved memory. This gives a somewhat stronger learning/validation signal than the completed 128-tile pilot, but is still not a benchmark. The label and prediction galleries default to 12 tiles; pass `--gallery-count` to change the number. The prepared snapshot also includes `previews/split-map-satellite.png` to review geographic splits over the RGB imagery.
 
 For a one-epoch CPU workflow check on the bundled four-tile fixture, prepare the snapshot as above, then run:
 
@@ -113,7 +113,7 @@ uv run --locked --extra training canopy evaluate \
   --split validation
 ```
 
-Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over observed pixels, plus a fixed prediction gallery with tile IDs and error overlays. A metric denominator of zero scores 1.0; nodata pixels are excluded. Use validation to select the model and threshold. Evaluate `--split test` only after that selection is frozen.
+Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over observed pixels, plus a 12-tile prediction gallery by default with tile IDs and error overlays. Set `--gallery-count` higher or lower in the local CLI or Modal action. A metric denominator of zero scores 1.0; nodata pixels are excluded. Use validation to select the model and threshold. Evaluate `--split test` only after that selection is frozen.
 
 For the first full-GPU run, use the thin Modal adapter. It calls Canopy's training/evaluation functions; it does not duplicate model or training code. Modal is a project dependency; install the training extra and authenticate the Modal CLI to the workspace you intend to use, then create a persistent Volume and upload the prepared snapshot:
 

@@ -84,7 +84,7 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 ### 3. Prepare and upload the full snapshot
 
 - Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2 --config configs/experiments/spacenet2-unet-baseline.toml` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. This uses the baseline config's 0 m guard band. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
-- Inspect the manifest, split counts, `previews/split-map.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
+- Inspect the manifest, split counts, `previews/split-map.png`, `previews/split-map-satellite.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
 - The Modal function reads the prepared manifest and raster files from the mounted Volume; it does not fetch data during the training loop.
 
 ### 3a. Diagnostic pilot (completed)

@@ -19,7 +19,11 @@ from rasterio.crs import CRS
 from rasterio.features import rasterize
 from rasterio.warp import transform_bounds, transform_geom
 
-from canopy.visualisation.data import render_label_gallery, render_split_map
+from canopy.visualisation.data import (
+    render_label_gallery,
+    render_satellite_split_map,
+    render_split_map,
+)
 
 _AOI_PATTERN = re.compile(r"AOI[_-](\d+)[_-]([A-Za-z]+)", re.IGNORECASE)
 _IMAGE_PATTERN = re.compile(r"img[_-]?(\d+)", re.IGNORECASE)
@@ -114,8 +118,7 @@ def tile_id_from_name(path: Path) -> str:
     image_match = _IMAGE_PATTERN.search(path.stem)
     if aoi_match is None or image_match is None:
         raise SpaceNetPreparationError(
-            f"Cannot find both AOI and img index in {path.name!r}; expected a "
-            "SpaceNet 2 name such as RGB-PanSharpen_AOI_3_Paris_img1.tif"
+            f"Cannot find both AOI and img index in {path.name!r}; expected a SpaceNet 2 name such as RGB-PanSharpen_AOI_3_Paris_img1.tif"
         )
     return (
         f"AOI_{aoi_match.group(1)}_{aoi_match.group(2).title()}_"
@@ -177,8 +180,7 @@ def _find_pairs(
         tile_id = tile_id_from_name(label_path)
         if tile_id in labels_by_id:
             raise SpaceNetPreparationError(
-                f"Multiple GeoJSON labels match {tile_id}: "
-                f"{labels_by_id[tile_id]} and {label_path}"
+                f"Multiple GeoJSON labels match {tile_id}: {labels_by_id[tile_id]} and {label_path}"
             )
         labels_by_id[tile_id] = label_path
 
@@ -196,8 +198,7 @@ def _find_pairs(
         tile_id = tile_id_from_name(image_path)
         if tile_id in images_by_id:
             raise SpaceNetPreparationError(
-                f"Multiple imagery files match {tile_id}; point --images-dir at "
-                "one RGB product directory"
+                f"Multiple imagery files match {tile_id}; point --images-dir at one RGB product directory"
             )
         images_by_id[tile_id] = image_path
 
@@ -272,13 +273,11 @@ def _inspect_tile(
             "meters",
         }:
             raise SpaceNetPreparationError(
-                f"Cannot use {split_crs} as a metre-based split CRS for "
-                f"{source.image_path}"
+                f"Cannot use {split_crs} as a metre-based split CRS for {source.image_path}"
             )
         if expected_crs is not None and image.crs != expected_crs:
             raise SpaceNetPreparationError(
-                f"All selected imagery must share one CRS; {source.image_path} "
-                f"uses {image.crs}, expected {expected_crs}"
+                f"All selected imagery must share one CRS; {source.image_path} uses {image.crs}, expected {expected_crs}"
             )
         left_m, bottom_m, right_m, top_m = metric_bounds
         center_x = (left_m + right_m) / 2
@@ -744,7 +743,7 @@ def prepare_spacenet2(
     validation_fraction: float = 0.15,
     test_fraction: float = 0.15,
     seed: int = 42,
-    gallery_count: int = 9,
+    gallery_count: int = 12,
     max_tiles: int | None = None,
 ) -> dict[str, Any]:
     """Create a portable SpaceNet 2 snapshot with geographically grouped splits.
@@ -952,10 +951,16 @@ def prepare_spacenet2(
             "excluded_tiles": excluded_tiles,
             "visualisations": {
                 "split_map": "previews/split-map.png",
+                "split_map_satellite": "previews/split-map-satellite.png",
                 "label_gallery": "previews/label-gallery.png",
             },
         }
         render_split_map(manifest, stage / manifest["visualisations"]["split_map"])
+        render_satellite_split_map(
+            manifest,
+            stage,
+            stage / manifest["visualisations"]["split_map_satellite"],
+        )
         render_label_gallery(
             manifest,
             stage,

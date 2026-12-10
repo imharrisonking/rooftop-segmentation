@@ -27,17 +27,34 @@ def _pyplot() -> ModuleType:
     return plt
 
 
-def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
-    """Save a map showing spatial blocks, tile bounds, and assigned splits.
+def render_split_map(
+    manifest: dict[str, Any],
+    output_path: Path,
+) -> None:
+    """Save a coordinate-grid map of spatial blocks, tiles, and splits."""
+    _render_split_map(manifest, output_path, snapshot_dir=None)
 
-    The figure distinguishes train, validation, and test tiles, and marks
-    excluded guard-band tiles. Its extent and labels use the split CRS recorded
-    in the manifest.
+
+def render_satellite_split_map(
+    manifest: dict[str, Any], snapshot_dir: Path, output_path: Path
+) -> None:
+    """Save the split map with prepared RGB thumbnails as its backdrop.
 
     Args:
         manifest: Prepared snapshot manifest with sample and exclusion bounds.
+        snapshot_dir: Root directory containing prepared RGB images.
         output_path: Destination PNG path; parent directories are created.
     """
+    _render_split_map(manifest, output_path, snapshot_dir=snapshot_dir)
+
+
+def _render_split_map(
+    manifest: dict[str, Any],
+    output_path: Path,
+    *,
+    snapshot_dir: Path | None,
+) -> None:
+    """Render shared split geometry, optionally underneath RGB tile thumbnails."""
     plt = _pyplot()
     colors = {"train": "#2d8a57", "validation": "#e2a72e", "test": "#bb4b4b"}
     fig, axis = plt.subplots(figsize=(10, 8))
@@ -62,6 +79,7 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 alpha=0.12,
                 linestyle="--",
                 linewidth=0.8,
+                zorder=0,
             )
         )
         axis.add_patch(
@@ -73,8 +91,23 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 edgecolor="#777777",
                 linestyle=":",
                 linewidth=0.6,
+                zorder=0,
             )
         )
+    if snapshot_dir is not None:
+        for sample in manifest["samples"]:
+            with rasterio.open(snapshot_dir / sample["image"]) as image_source:
+                image = image_source.read([1, 2, 3])[:, ::8, ::8]
+                valid = image_source.dataset_mask()[::8, ::8] > 0
+            rgb = _display_rgb(image, valid)
+            left, bottom, right, top = sample["bounds_m"]
+            axis.imshow(
+                rgb,
+                extent=(left, right, bottom, top),
+                origin="upper",
+                interpolation="nearest",
+                zorder=1,
+            )
     for sample in manifest["samples"]:
         left, bottom, right, top = sample["bounds_m"]
         axis.add_patch(
@@ -85,7 +118,8 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 facecolor=colors[sample["split"]],
                 edgecolor="white",
                 linewidth=0.5,
-                alpha=0.8,
+                alpha=0.28 if snapshot_dir is not None else 0.8,
+                zorder=2,
             )
         )
     for tile in manifest["excluded_tiles"]:
@@ -99,6 +133,7 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 edgecolor="#555555",
                 hatch="///",
                 linewidth=0.8,
+                zorder=3,
             )
         )
     handles = [
@@ -123,6 +158,7 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
     axis.set_title(
         f"{manifest['aoi']} spatial split · "
         f"{len(manifest['samples'])} RGB tiles · {manifest['snapshot_id'][:12]}"
+        + (" · RGB backdrop" if snapshot_dir is not None else "")
     )
     cell_bounds = [bounds for bounds, _ in cells.values()]
     margin = block_size * 0.04
@@ -173,7 +209,7 @@ def render_label_gallery(
     snapshot_dir: Path,
     output_path: Path,
     *,
-    max_samples: int = 9,
+    max_samples: int = 12,
     seed: int = 42,
 ) -> None:
     """Save representative RGB, footprint-mask, and overlay examples.

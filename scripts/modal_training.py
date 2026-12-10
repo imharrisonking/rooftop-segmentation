@@ -290,6 +290,7 @@ def evaluate_remote(
     manifest_relative_path: str,
     run_path_relative: str,
     split: str,
+    gallery_count: int = 12,
 ) -> str:
     """Run Canopy's evaluator and persist its report/gallery to the volume.
 
@@ -297,6 +298,7 @@ def evaluate_remote(
         manifest_relative_path: Prepared snapshot manifest path on the volume.
         run_path_relative: Run directory returned by ``train_remote``.
         split: ``validation`` or ``test``; test should follow model selection.
+        gallery_count: Maximum validation/test examples to save in the gallery.
 
     Returns:
         Metrics report path relative to the mounted Modal Volume.
@@ -309,10 +311,12 @@ def evaluate_remote(
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logger.info(
-        "Modal evaluation request received: manifest=%s run_path=%s split=%s",
+        "Modal evaluation request received: manifest=%s run_path=%s split=%s "
+        "gallery_count=%d",
         manifest_relative_path,
         run_path_relative,
         split,
+        gallery_count,
     )
     from canopy.evaluation.runner import evaluate_checkpoint
     from canopy.training.engine import resolve_device
@@ -328,6 +332,7 @@ def evaluate_remote(
         run_dir / "best_model.pt",
         device=resolve_device("cuda"),
         split=split,  # type: ignore[arg-type]
+        gallery_count=gallery_count,
     )
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / "metrics.json"
@@ -349,6 +354,7 @@ def main(
     run_id: str = "",
     run_path: str = "",
     split: str = "validation",
+    gallery_count: int = 12,
 ) -> None:
     """Dispatch a local Modal command to Canopy's remote train/evaluate logic.
 
@@ -359,6 +365,7 @@ def main(
         run_id: Optional stable ID for starting or resuming a Modal training call.
         run_path: Volume-relative run directory returned by the training action.
         split: Validation or test split for the evaluation action.
+        gallery_count: Maximum validation/test examples to include in the gallery.
 
     Raises:
         ValueError: If the action is invalid or evaluation lacks a run path.
@@ -373,7 +380,7 @@ def main(
     elif action == "evaluate":
         if not run_path:
             raise ValueError("--run-path is required for evaluation")
-        report_path = evaluate_remote.remote(manifest, run_path, split)
+        report_path = evaluate_remote.remote(manifest, run_path, split, gallery_count)
         print(f"Evaluation report in Modal Volume: {report_path}")
     else:
         raise ValueError("action must be 'train' or 'evaluate'")

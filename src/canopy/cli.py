@@ -178,6 +178,10 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
     print("Splits: " + ", ".join(f"{key}={value}" for key, value in counts.items()))
     print(f"Split map: {args.output_dir / manifest['visualisations']['split_map']}")
     print(
+        "Satellite split map: "
+        f"{args.output_dir / manifest['visualisations']['split_map_satellite']}"
+    )
+    print(
         f"Label gallery: {args.output_dir / manifest['visualisations']['label_gallery']}"
     )
     return 0
@@ -215,7 +219,7 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--validation-fraction", type=float, default=0.15)
     prepare.add_argument("--test-fraction", type=float, default=0.15)
     prepare.add_argument("--seed", type=int, default=42)
-    prepare.add_argument("--gallery-count", type=int, default=9)
+    prepare.add_argument("--gallery-count", type=int, default=12)
     prepare.add_argument(
         "--max-tiles",
         type=int,
@@ -245,7 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--split", choices=("validation", "test"), default="validation"
     )
     evaluate.add_argument("--output-dir", type=Path)
-    evaluate.add_argument("--gallery-count", type=int, default=9)
+    evaluate.add_argument("--gallery-count", type=int, default=12)
     evaluate.set_defaults(handler=_evaluate)
     return parser
 
