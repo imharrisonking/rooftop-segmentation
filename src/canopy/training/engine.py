@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict
 
 import numpy as np
 import torch
@@ -25,6 +25,7 @@ from canopy.evaluation.metrics import BinaryCounts
 from canopy.evaluation.runner import evaluate_model
 from canopy.models.unet import UNet
 from canopy.training.config import (
+    ExperimentConfig,
     load_experiment_config,
     validate_guard_band_matches_manifest,
 )
@@ -33,6 +34,19 @@ from canopy.training.losses import masked_binary_cross_entropy_sum
 from canopy.visualisation.training import render_training_curves
 
 logger = logging.getLogger(__name__)
+
+
+class ResumeCheckpoint(TypedDict):
+    """State required to resume training after a completed epoch."""
+
+    epoch: int
+    model_state_dict: dict[str, torch.Tensor]
+    optimizer_state_dict: dict[str, object]
+    best_validation_iou: float
+    best_validation_loss: float
+    data_loader_rng_state: torch.Tensor
+    torch_rng_state: torch.Tensor
+    cuda_rng_states: NotRequired[list[torch.Tensor]]
 
 
 class TrainingError(RuntimeError):
@@ -143,7 +157,7 @@ def train_model(
         _require_aws_cli()
     device = resolve_device(device_name)
     seed = int(config["experiment"]["seed"])
-    _seed_everything(seed, device)
+    _seed_random_generators(seed, device)
     manifest_path = manifest_path.resolve(strict=True)
     validate_guard_band_matches_manifest(config, manifest_path)
     logger.info("Loading training and validation tiles from %s", manifest_path)
@@ -270,7 +284,9 @@ def train_model(
         is_best = val_iou > best_iou or (val_iou == best_iou and val_loss < best_loss)
         if is_best:
             best_iou, best_loss = val_iou, val_loss
-            _atomic_torch_save(_cpu_state_dict(model), run_dir / "best_model.pt")
+            _atomic_torch_save(
+                _copy_model_state_to_cpu(model), run_dir / "best_model.pt"
+            )
             _atomic_json_write(
                 {
                     "epoch": epoch,
@@ -293,7 +309,7 @@ def train_model(
             "validation": validation_metrics,
             "best_model_updated": is_best,
         }
-        _append_jsonl(history_path, epoch_record)
+        _append_epoch_record(history_path, epoch_record)
         checkpoint_interval = int(config["training"]["checkpoint_interval"])
         if epoch % checkpoint_interval == 0 or epoch == total_epochs:
             checkpoint_path = run_dir / "latest_checkpoint.pt"
@@ -338,7 +354,7 @@ def train_model(
 
 
 def _make_dataset(
-    manifest_path: Path, split: SplitName, config: dict[str, Any]
+    manifest_path: Path, split: SplitName, config: ExperimentConfig
 ) -> SpaceNetDataset:
     """Create a split dataset using the experiment's fixed normalization.
 
@@ -360,7 +376,9 @@ def _make_dataset(
 
 def _train_epoch(
     model: nn.Module,
-    loader: torch.utils.data.DataLoader[Any],
+    loader: torch.utils.data.DataLoader[
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor, list[str]]
+    ],
     optimizer: torch.optim.Optimizer,
     device: torch.device,
     *,
@@ -414,7 +432,7 @@ def _train_epoch(
 
 def _create_run_directory(
     runs_dir: Path,
-    config: dict[str, Any],
+    config: ExperimentConfig,
     config_path: Path,
     dataset: SpaceNetDataset,
     device: torch.device,
@@ -501,7 +519,7 @@ def _git_revision() -> str:
     return result.stdout.strip() if result.returncode == 0 else "unknown"
 
 
-def _seed_everything(seed: int, device: torch.device) -> None:
+def _seed_random_generators(seed: int, device: torch.device) -> None:
     """Seed Python, NumPy, and PyTorch random number generators.
 
     Args:
@@ -519,7 +537,7 @@ def _seed_everything(seed: int, device: torch.device) -> None:
         torch.backends.cudnn.deterministic = True
 
 
-def _cpu_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
+def _copy_model_state_to_cpu(model: nn.Module) -> dict[str, torch.Tensor]:
     """Copy model weights to CPU tensors for portable best-model artifacts.
 
     Args:
@@ -551,7 +569,7 @@ def _save_resume_checkpoint(
         best_loss: Validation loss associated with the selected model.
         data_loader_generator: Generator controlling shuffle order and workers.
     """
-    checkpoint: dict[str, Any] = {
+    checkpoint: ResumeCheckpoint = {
         "epoch": epoch,
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
@@ -565,7 +583,9 @@ def _save_resume_checkpoint(
     _atomic_torch_save(checkpoint, path)
 
 
-def _atomic_torch_save(value: Any, path: Path) -> None:
+def _atomic_torch_save(
+    value: dict[str, torch.Tensor] | ResumeCheckpoint, path: Path
+) -> None:
     """Write a PyTorch artifact through a temporary file before replacing it.
 
     Args:
@@ -577,7 +597,7 @@ def _atomic_torch_save(value: Any, path: Path) -> None:
     os.replace(temporary, path)
 
 
-def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
+def _append_epoch_record(path: Path, record: dict[str, object]) -> None:
     """Append one machine-readable epoch record to the training history.
 
     Args:
@@ -588,7 +608,7 @@ def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
         stream.write(json.dumps(record, sort_keys=True) + "\n")
 
 
-def _atomic_json_write(value: dict[str, Any], path: Path) -> None:
+def _atomic_json_write(value: dict[str, object], path: Path) -> None:
     """Atomically write a JSON record to its destination path.
 
     Args:

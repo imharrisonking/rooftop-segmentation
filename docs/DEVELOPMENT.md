@@ -21,6 +21,19 @@ When a change produces meaningful visual or quantitative outputs, include a conc
 
 Caption each output with what it shows and what to inspect. Include enough context to interpret and reproduce it, such as the command, dataset snapshot and split, or run/config/checkpoint identifier. Call out limitations—for example, when a figure comes from the tiny smoke fixture rather than a benchmark-scale run. Treat screenshots as a review aid, not a replacement for tests or reproducible outputs; keep full generated artifacts in their normal run or data locations rather than committing them to Git.
 
+## Python style
+
+### Function names
+
+- Name functions for the action they perform and the thing they act on. Prefer `_read_geojson_crs` to `_geojson_crs`, `find_tile_pairs` to `find_pairs`, and `write_footprint_mask` to `write_mask`. Make side effects visible with verbs such as `read`, `write`, or `append` where they help the caller.
+- Reserve a leading underscore for helpers used only inside their own module. Give functions called by other modules a clear public name in their defining module.
+
+### Python types and defaults
+
+- Do not use `Any` in annotations. Describe known record shapes with `TypedDict` or dataclasses and use concrete types for third-party objects. For unchecked inputs, use `object` and narrow it with validation before relying on its shape.
+- Give arguments defaults when omission has a useful meaning for the caller. Keep shared or named policy defaults in module-level constants so callers such as the CLI use the same values. Require already-resolved inputs in internal functions.
+- Use `TypedDict` for records that are already dictionaries at runtime, such as JSON manifests. Use dataclasses for in-memory objects with named attributes, such as paired tile paths and raster metadata.
+
 ## Python docstrings
 
 Write useful docstrings for public functions, classes, and modules. Follow the [Sphinx Google-style example](https://www.sphinx-doc.org/en/master/usage/extensions/example_google.html), with PEP 484 annotations as the source of parameter, attribute, and return types. **Do not repeat types in the docstring** when they are present in annotations.

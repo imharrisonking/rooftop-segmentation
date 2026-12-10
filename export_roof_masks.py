@@ -5,12 +5,31 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path, PureWindowsPath
-from typing import Any
+from typing import TypedDict, cast
 
 from PIL import Image, ImageDraw
 
 
-def rasterize_roofs(annotation: dict[str, Any], size: tuple[int, int]) -> Image.Image:
+class LabelMeShape(TypedDict):
+    """An annotated shape and its image coordinates."""
+
+    label: str
+    shape_type: str
+    points: list[list[float]]
+
+
+class LabelMeAnnotation(TypedDict):
+    """The image metadata and shapes used by the mask exporter."""
+
+    imagePath: str
+    imageWidth: int
+    imageHeight: int
+    shapes: list[LabelMeShape]
+
+
+def rasterize_roofs(
+    annotation: LabelMeAnnotation, size: tuple[int, int]
+) -> Image.Image:
     """Rasterize roof polygons from one LabelMe annotation.
 
     Only shapes labelled ``roof`` are included. Their points are interpreted
@@ -70,7 +89,9 @@ def main() -> None:
     empty_masks = 0
     for path in annotations:
         try:
-            annotation = json.loads(path.read_text(encoding="utf-8"))
+            annotation = cast(
+                LabelMeAnnotation, json.loads(path.read_text(encoding="utf-8"))
+            )
             image_name = PureWindowsPath(annotation["imagePath"]).name
             if Path(image_name).stem != path.stem.removesuffix("_mask"):
                 raise ValueError(

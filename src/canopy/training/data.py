@@ -6,7 +6,6 @@ import json
 import random
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
 
 import numpy as np
 import rasterio
@@ -14,7 +13,9 @@ import torch
 from torch import Tensor
 from torch.utils.data import Dataset
 
-SplitName = Literal["train", "validation", "test"]
+from canopy.data.spacenet_manifest import SplitName
+
+type TileSample = tuple[Tensor, Tensor, Tensor, str]
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class _Sample:
     mask_path: Path
 
 
-class SpaceNetDataset(Dataset[tuple[Tensor, Tensor, Tensor, str]]):
+class SpaceNetDataset(Dataset[TileSample]):
     """Read aligned RGB images and binary masks from a prepared snapshot.
 
     Images are converted to float32 and divided by ``image_scale``. Labels
@@ -114,7 +115,7 @@ class SpaceNetDataset(Dataset[tuple[Tensor, Tensor, Tensor, str]]):
                         "All samples in a split must share one image resolution"
                     )
 
-    def _resolve_sample(self, entry: dict[str, Any]) -> _Sample:
+    def _resolve_sample(self, entry: dict[str, object]) -> _Sample:
         """Resolve manifest-relative image and mask paths safely.
 
         Args:
@@ -128,8 +129,12 @@ class SpaceNetDataset(Dataset[tuple[Tensor, Tensor, Tensor, str]]):
         """
         try:
             tile_id = str(entry["tile_id"])
-            image_path = (self.root / entry["image"]).resolve(strict=True)
-            mask_path = (self.root / entry["mask"]).resolve(strict=True)
+            image = entry["image"]
+            mask = entry["mask"]
+            if not isinstance(image, str) or not isinstance(mask, str):
+                raise TypeError("Image and mask paths must be strings")
+            image_path = (self.root / image).resolve(strict=True)
+            mask_path = (self.root / mask).resolve(strict=True)
         except (KeyError, OSError, TypeError) as error:
             raise ValueError(
                 f"Invalid sample entry in {self.root / 'manifest.json'}"

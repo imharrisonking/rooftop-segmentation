@@ -4,7 +4,7 @@ The original Limehouse notebooks investigated whether mapped outlines could be a
 
 The initial `canopy prepare-spacenet2` command pairs 3-band RGB GeoTIFFs and per-tile GeoJSON labels by the canonical AOI plus `img` index. It reprojects labels onto the image CRS and rasterizes at the image dimensions and affine transform, using pixel-center inclusion. In the mask, `1` means building, `0` means observed background, and `255` means nodata. When a GeoJSON file has no legacy `crs` member, its coordinates are treated as WGS 84 longitude/latitude (RFC 7946). Spatial blocks use the imagery's projected metre CRS or derive a local UTM CRS for geographic imagery. The output snapshot keeps source imagery, original labels, masks, relative paths, and content hashes together.
 
-The initial real-data smoke test fetched individual Paris image/label objects, not the 5.3 GB AOI archive. It confirmed the SpaceNet source imagery uses EPSG:4326; the spatial split therefore uses local UTM metres while rasterization remains on the original image grid. Four tiles exercise three spatial blocks. This checks pairing and mask alignment mechanics, not model readiness or full-AOI split quality.
+The initial real-data smoke test fetched individual Paris image/label objects, not the 5.3 GB AOI archive. It confirmed the SpaceNet source imagery uses EPSG:4326; the spatial split therefore uses local UTM metres while rasterization remains on the original image grid. Preparation requires a shared image CRS, derives the split CRS from the first paired image, and records both in every successful snapshot. Four tiles exercise three spatial blocks. This checks pairing and mask alignment mechanics, not model readiness or full-AOI split quality.
 
 ## What makes a usable example
 

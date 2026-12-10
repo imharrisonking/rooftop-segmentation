@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal, TypedDict, cast
 
+import numpy as np
 import torch
+from numpy.typing import NDArray
 from torch import nn
 
 from canopy.evaluation.metrics import BinaryCounts
 from canopy.models.unet import UNet
 from canopy.training.config import (
+    ExperimentConfig,
     validate_experiment_config,
     validate_guard_band_matches_manifest,
 )
@@ -20,6 +23,31 @@ from canopy.training.data import SpaceNetDataset, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
 
 logger = logging.getLogger(__name__)
+
+
+class PredictionExample(TypedDict):
+    """One tile's imagery, reference and prediction for visual review."""
+
+    tile_id: str
+    image: NDArray[np.float32]
+    target: NDArray[np.float32]
+    valid: NDArray[np.bool_]
+    prediction: NDArray[np.bool_]
+
+
+class EvaluationReport(TypedDict):
+    """Metrics and provenance for an evaluated checkpoint."""
+
+    dataset_snapshot_id: str
+    imagery_product: str
+    split: Literal["validation", "test"]
+    checkpoint: str
+    best_epoch: int | None
+    device: str
+    threshold: float
+    aggregation: str
+    empty_foreground_policy: str
+    metrics: dict[str, float | int]
 
 
 def evaluate_model(
@@ -32,7 +60,7 @@ def evaluate_model(
     threshold: float,
     positive_weight: float,
     capture_count: int = 0,
-) -> tuple[dict[str, float | int], list[dict[str, Any]]]:
+) -> tuple[dict[str, float | int], list[PredictionExample]]:
     """Evaluate a model using nodata-aware micro-aggregated pixel metrics.
 
     Args:
@@ -59,7 +87,7 @@ def evaluate_model(
     counts = BinaryCounts()
     loss_total = 0.0
     valid_total = 0
-    examples: list[dict[str, Any]] = []
+    examples: list[PredictionExample] = []
     model.eval()
     with torch.inference_mode():
         for images, targets, valid, tile_ids in loader:
@@ -110,7 +138,7 @@ def evaluate_checkpoint(
     device: torch.device,
     split: Literal["validation", "test"],
     gallery_count: int = 12,
-) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+) -> tuple[EvaluationReport, list[PredictionExample]]:
     """Load a saved best model and evaluate it without running training.
 
     The resolved experiment config is read from the checkpoint's run folder,
@@ -143,7 +171,7 @@ def evaluate_checkpoint(
     config_path = run_dir / "resolved-config.json"
     if not config_path.is_file():
         raise ValueError(f"Checkpoint run is missing {config_path.name}")
-    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config = cast(ExperimentConfig, json.loads(config_path.read_text(encoding="utf-8")))
     validate_experiment_config(config)
     validate_guard_band_matches_manifest(config, manifest_path)
     best_metadata_path = run_dir / "best_model.json"
@@ -177,7 +205,7 @@ def evaluate_checkpoint(
         positive_weight=float(config["training"]["positive_weight"]),
         capture_count=gallery_count,
     )
-    report = {
+    report: EvaluationReport = {
         "dataset_snapshot_id": dataset.snapshot_id,
         "imagery_product": dataset.imagery_product,
         "split": split,

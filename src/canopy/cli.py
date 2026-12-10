@@ -8,7 +8,18 @@ import logging
 import sys
 from pathlib import Path
 
-from canopy.data.spacenet2 import SpaceNetPreparationError, prepare_spacenet2
+from canopy.data.spacenet2 import (
+    DEFAULT_BLOCK_SIZE_M,
+    DEFAULT_GALLERY_COUNT,
+    DEFAULT_GUARD_BAND_M,
+    DEFAULT_IMAGE_PRODUCT,
+    DEFAULT_SEED,
+    DEFAULT_SOURCE_SPLIT,
+    DEFAULT_TEST_FRACTION,
+    DEFAULT_VALIDATION_FRACTION,
+    SpaceNetPreparationError,
+    prepare_spacenet2,
+)
 
 
 def _train(args: argparse.Namespace) -> int:
@@ -148,7 +159,7 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
             if guard_band_m is None:
                 guard_band_m = config["dataset"].get("guard_band_m")
         if guard_band_m is None:
-            guard_band_m = 200.0
+            guard_band_m = DEFAULT_GUARD_BAND_M
         manifest = prepare_spacenet2(
             images_dir=args.images_dir,
             labels_dir=args.labels_dir,
@@ -208,18 +219,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="experiment TOML; reads dataset.guard_band_m unless explicitly overridden",
     )
     prepare.add_argument("--aoi", required=True, help="e.g. AOI_3_Paris")
-    prepare.add_argument("--image-product", default="PS-RGB")
-    prepare.add_argument("--source-split", default="train", choices=("train", "test"))
-    prepare.add_argument("--block-size-m", type=float, default=5000)
+    prepare.add_argument("--image-product", default=DEFAULT_IMAGE_PRODUCT)
+    prepare.add_argument(
+        "--source-split", default=DEFAULT_SOURCE_SPLIT, choices=("train", "test")
+    )
+    prepare.add_argument("--block-size-m", type=float, default=DEFAULT_BLOCK_SIZE_M)
     prepare.add_argument(
         "--guard-band-m",
         type=float,
-        help="override dataset.guard_band_m from --config (default: 200 m)",
+        help=f"override dataset.guard_band_m from --config (default: {DEFAULT_GUARD_BAND_M} m)",
     )
-    prepare.add_argument("--validation-fraction", type=float, default=0.15)
-    prepare.add_argument("--test-fraction", type=float, default=0.15)
-    prepare.add_argument("--seed", type=int, default=42)
-    prepare.add_argument("--gallery-count", type=int, default=12)
+    prepare.add_argument(
+        "--validation-fraction", type=float, default=DEFAULT_VALIDATION_FRACTION
+    )
+    prepare.add_argument("--test-fraction", type=float, default=DEFAULT_TEST_FRACTION)
+    prepare.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    prepare.add_argument("--gallery-count", type=int, default=DEFAULT_GALLERY_COUNT)
     prepare.add_argument(
         "--max-tiles",
         type=int,

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from canopy.visualisation.data import _display_rgb, _pyplot
+from canopy.visualisation.data import load_pyplot, stretch_rgb_for_display
+
+if TYPE_CHECKING:
+    from canopy.evaluation.runner import PredictionExample
 
 
 def render_training_curves(history_path: Path, output_path: Path) -> None:
@@ -29,7 +32,7 @@ def render_training_curves(history_path: Path, output_path: Path) -> None:
     ]
     if not records:
         raise ValueError(f"Training history has no epoch records: {history_path}")
-    plt = _pyplot()
+    plt = load_pyplot()
     epochs = [record["epoch"] for record in records]
     figure, (loss_axis, score_axis) = plt.subplots(1, 2, figsize=(11, 4.5))
     loss_axis.plot(
@@ -67,7 +70,7 @@ def render_training_curves(history_path: Path, output_path: Path) -> None:
 
 
 def render_prediction_gallery(
-    examples: list[dict[str, Any]], output_path: Path, *, split: str
+    examples: list[PredictionExample], output_path: Path, *, split: str
 ) -> None:
     """Save RGB, reference, prediction, and error-overlay panels.
 
@@ -86,7 +89,7 @@ def render_prediction_gallery(
     """
     if not examples:
         raise ValueError("No prediction examples are available for the gallery")
-    plt = _pyplot()
+    plt = load_pyplot()
     columns = 4
     figure, axes = plt.subplots(
         len(examples), columns, figsize=(columns * 4, len(examples) * 4), squeeze=False
@@ -96,7 +99,7 @@ def render_prediction_gallery(
         target = np.asarray(example["target"], dtype=bool)
         valid = np.asarray(example["valid"], dtype=bool)
         prediction = np.asarray(example["prediction"], dtype=bool)
-        rgb = _display_rgb(image, valid)
+        rgb = stretch_rgb_for_display(image, valid)
         reference_rgb = np.full((*target.shape, 3), 0.94, dtype=np.float32)
         reference_rgb[target] = (0.08, 0.55, 0.27)
         reference_rgb[~valid] = (0.55, 0.55, 0.55)

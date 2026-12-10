@@ -5,10 +5,59 @@ from __future__ import annotations
 import json
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict, cast
+
+type NumericSetting = int | float | str
 
 
-def load_experiment_config(path: Path) -> dict[str, Any]:
+class ExperimentSettings(TypedDict):
+    """Run name and random seed."""
+
+    name: str
+    seed: int | str
+
+
+class ModelSettings(TypedDict):
+    """Model architecture and width."""
+
+    architecture: str
+    base_channels: int | str
+
+
+class DatasetSettings(TypedDict):
+    """Training data loading and optional snapshot guard-band requirement."""
+
+    image_scale: NumericSetting
+    batch_size: int | str
+    num_workers: int | str
+    augment: NotRequired[bool]
+    guard_band_m: NotRequired[NumericSetting]
+
+
+class TrainingSettings(TypedDict):
+    """Optimization, metrics, and checkpoint settings."""
+
+    epochs: int | str
+    optimizer: str
+    loss: str
+    learning_rate: NumericSetting
+    weight_decay: NotRequired[NumericSetting]
+    positive_weight: NumericSetting
+    threshold: NumericSetting
+    checkpoint_interval: int | str
+
+
+class ExperimentConfig(TypedDict):
+    """The versioned configuration shared by training and checkpoint evaluation."""
+
+    schema_version: int
+    experiment: ExperimentSettings
+    model: ModelSettings
+    dataset: DatasetSettings
+    training: TrainingSettings
+
+
+def load_experiment_config(path: Path) -> ExperimentConfig:
     """Load and validate a Canopy experiment configuration from TOML.
 
     Args:
@@ -23,12 +72,12 @@ def load_experiment_config(path: Path) -> dict[str, Any]:
         tomllib.TOMLDecodeError: If the file is not valid TOML.
     """
     with path.open("rb") as stream:
-        config = tomllib.load(stream)
+        config = cast(ExperimentConfig, tomllib.load(stream))
     validate_experiment_config(config)
     return config
 
 
-def validate_experiment_config(config: dict[str, Any]) -> None:
+def validate_experiment_config(config: ExperimentConfig) -> None:
     """Check required experiment settings and their supported ranges.
 
     Args:
@@ -86,7 +135,7 @@ def validate_experiment_config(config: dict[str, Any]) -> None:
 
 
 def validate_guard_band_matches_manifest(
-    config: dict[str, Any], manifest_path: Path
+    config: ExperimentConfig, manifest_path: Path
 ) -> None:
     """Ensure a configured preparation guard matches the selected snapshot.
 
