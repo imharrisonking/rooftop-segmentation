@@ -52,7 +52,7 @@ def _train(args: argparse.Namespace) -> int:
             resume_checkpoint=args.resume_checkpoint,
             s3_uri=args.s3_uri,
         )
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, TypeError, ValueError, RuntimeError) as error:
         print(f"canopy: {error}", file=sys.stderr)
         return 2
 
@@ -118,7 +118,7 @@ def _evaluate(args: argparse.Namespace) -> int:
                         output_dir,
                         f"{run_s3_uri}/evaluation/{args.split}",
                     )
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, TypeError, ValueError, RuntimeError) as error:
         print(f"canopy: {error}", file=sys.stderr)
         return 2
 
@@ -175,7 +175,7 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
             gallery_count=args.gallery_count,
             max_tiles=args.max_tiles,
         )
-    except (OSError, SpaceNetPreparationError, ValueError) as error:
+    except (OSError, SpaceNetPreparationError, TypeError, ValueError) as error:
         print(f"canopy: {error}", file=sys.stderr)
         return 2
 

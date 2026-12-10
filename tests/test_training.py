@@ -318,6 +318,37 @@ def test_pilot_config_only_shortens_the_baseline_run(
     assert pilot["training"]["epochs"] == epochs
 
 
+def test_config_loader_normalizes_numbers_and_rejects_numeric_strings(
+    tmp_path: Path,
+) -> None:
+    """Expose one numeric type to callers and reject stringly typed settings."""
+    source = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-baseline.toml"
+    ).read_text(encoding="utf-8")
+    integer_numbers = source.replace("image_scale = 2047.0", "image_scale = 2047")
+    integer_numbers = integer_numbers.replace(
+        "positive_weight = 10.0", "positive_weight = 10"
+    )
+    integer_path = tmp_path / "integer-numbers.toml"
+    integer_path.write_text(integer_numbers, encoding="utf-8")
+
+    config = load_experiment_config(integer_path)
+    assert type(config["dataset"]["image_scale"]) is float
+    assert type(config["training"]["positive_weight"]) is float
+    assert type(config["dataset"]["batch_size"]) is int
+
+    string_path = tmp_path / "string-number.toml"
+    string_path.write_text(
+        integer_numbers.replace("image_scale = 2047", 'image_scale = "2047"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(TypeError, match="dataset.image_scale must be a number"):
+        load_experiment_config(string_path)
+
+
 def test_guard_band_config_must_match_prepared_snapshot(tmp_path: Path) -> None:
     """Prevent training/evaluation configs from silently mislabeling splits."""
     config_dir = Path(__file__).parents[1] / "configs" / "experiments"
