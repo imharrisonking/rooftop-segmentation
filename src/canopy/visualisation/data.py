@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 import numpy as np
 import rasterio
 
+from canopy.data.spacenet_manifest import SnapshotManifest, SnapshotSample
+from canopy.visualisation import FIGURE_DPI
 
-def _pyplot() -> ModuleType:
+
+def load_pyplot() -> ModuleType:
     """Load Matplotlib with a non-interactive backend for saved figures.
 
     Import lazily so preparing data without rendering does not initialize the
@@ -27,31 +29,45 @@ def _pyplot() -> ModuleType:
     return plt
 
 
-def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
-    """Save a map showing spatial blocks, tile bounds, and assigned splits.
+def render_split_map(
+    manifest: SnapshotManifest,
+    output_path: Path,
+) -> None:
+    """Save a coordinate-grid map of spatial blocks, tiles, and splits."""
+    _render_split_map(manifest, output_path, snapshot_dir=None)
 
-    The figure distinguishes train, validation, and test tiles, and marks
-    excluded guard-band tiles. Its extent and labels use the split CRS recorded
-    in the manifest.
+
+def render_satellite_split_map(
+    manifest: SnapshotManifest, snapshot_dir: Path, output_path: Path
+) -> None:
+    """Save the split map with prepared RGB thumbnails as its backdrop.
 
     Args:
         manifest: Prepared snapshot manifest with sample and exclusion bounds.
+        snapshot_dir: Root directory containing prepared RGB images.
         output_path: Destination PNG path; parent directories are created.
     """
-    plt = _pyplot()
+    _render_split_map(manifest, output_path, snapshot_dir=snapshot_dir)
+
+
+def _render_split_map(
+    manifest: SnapshotManifest,
+    output_path: Path,
+    *,
+    snapshot_dir: Path | None,
+) -> None:
+    """Render shared split geometry, optionally underneath RGB tile thumbnails."""
+    plt = load_pyplot()
     colors = {"train": "#2d8a57", "validation": "#e2a72e", "test": "#bb4b4b"}
     fig, axis = plt.subplots(figsize=(10, 8))
     block_size = manifest["preparation"]["spatial_split"]["block_size_m"]
-    guard_band = manifest["preparation"]["spatial_split"]["guard_band_m"]
     cells = {
         sample["spatial_group"]: (sample["cell_bounds_m"], sample["split"])
         for sample in manifest["samples"]
     }
-    for tile in manifest["excluded_tiles"]:
-        cells.setdefault(tile["spatial_group"], (tile["cell_bounds_m"], None))
     for cell_bounds, split in cells.values():
         left, bottom, right, top = cell_bounds
-        cell_color = colors[split] if split is not None else "#888888"
+        cell_color = colors[split]
         axis.add_patch(
             plt.Rectangle(
                 (left, bottom),
@@ -62,19 +78,23 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 alpha=0.12,
                 linestyle="--",
                 linewidth=0.8,
+                zorder=0,
             )
         )
-        axis.add_patch(
-            plt.Rectangle(
-                (left + guard_band, bottom + guard_band),
-                block_size - 2 * guard_band,
-                block_size - 2 * guard_band,
-                fill=False,
-                edgecolor="#777777",
-                linestyle=":",
-                linewidth=0.6,
+    if snapshot_dir is not None:
+        for sample in manifest["samples"]:
+            with rasterio.open(snapshot_dir / sample["image"]) as image_source:
+                image = image_source.read([1, 2, 3])[:, ::8, ::8]
+                valid = image_source.dataset_mask()[::8, ::8] > 0
+            rgb = stretch_rgb_for_display(image, valid)
+            left, bottom, right, top = sample["bounds_m"]
+            axis.imshow(
+                rgb,
+                extent=(left, right, bottom, top),
+                origin="upper",
+                interpolation="nearest",
+                zorder=1,
             )
-        )
     for sample in manifest["samples"]:
         left, bottom, right, top = sample["bounds_m"]
         axis.add_patch(
@@ -85,44 +105,48 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
                 facecolor=colors[sample["split"]],
                 edgecolor="white",
                 linewidth=0.5,
-                alpha=0.8,
-            )
-        )
-    for tile in manifest["excluded_tiles"]:
-        left, bottom, right, top = tile["bounds_m"]
-        axis.add_patch(
-            plt.Rectangle(
-                (left, bottom),
-                right - left,
-                top - bottom,
-                facecolor="none",
-                edgecolor="#555555",
-                hatch="///",
-                linewidth=0.8,
+                alpha=0.28 if snapshot_dir is not None else 0.8,
+                zorder=2,
             )
         )
     handles = [
         plt.Rectangle((0, 0), 1, 1, color=colors[split], label=split)
         for split in ("train", "validation", "test")
     ]
-    handles.append(
-        plt.Rectangle(
-            (0, 0),
-            1,
-            1,
-            facecolor="white",
-            edgecolor="#555555",
-            hatch="///",
-            label="excluded · guard band",
-        )
-    )
     axis.legend(handles=handles)
     axis.set_aspect("equal", adjustable="box")
     axis.set_xlabel(f"Easting ({manifest['split_crs']})")
     axis.set_ylabel("Northing (m)")
-    axis.set_title(
-        f"{manifest['aoi']} spatial split · "
-        f"{len(manifest['samples'])} RGB tiles · {manifest['snapshot_id'][:12]}"
+    total_area_km2 = (
+        sum(
+            (sample["bounds_m"][2] - sample["bounds_m"][0])
+            * (sample["bounds_m"][3] - sample["bounds_m"][1])
+            for sample in manifest["samples"]
+        )
+        / 1_000_000
+    )
+    block_area_km2 = (block_size * block_size) / 1_000_000
+    title = (
+        f"{manifest['aoi']} Spatial Split (RGB)"
+        if snapshot_dir is not None
+        else f"{manifest['aoi']} Spatial Split"
+    )
+    subtitle = (
+        f"{len(manifest['samples']):,} tiles · "
+        f"{total_area_km2:.1f} km² covered · "
+        f"{block_area_km2:g} km² split blocks · "
+        f"snapshot {manifest['snapshot_id'][:12]}"
+    )
+    axis.set_title(title, fontsize=13, fontweight="bold", pad=24)
+    axis.text(
+        0.5,
+        1.015,
+        subtitle,
+        transform=axis.transAxes,
+        ha="center",
+        va="bottom",
+        fontsize=9.5,
+        color="#444444",
     )
     cell_bounds = [bounds for bounds, _ in cells.values()]
     margin = block_size * 0.04
@@ -137,11 +161,11 @@ def render_split_map(manifest: dict[str, Any], output_path: Path) -> None:
     axis.grid(alpha=0.2)
     fig.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, dpi=160, bbox_inches="tight")
+    fig.savefig(output_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(fig)
 
 
-def _display_rgb(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
+def stretch_rgb_for_display(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
     """Normalize a band-first RGB image for display and mask nodata pixels.
 
     Each channel is contrast-stretched between its 2nd and 98th percentiles
@@ -160,19 +184,20 @@ def _display_rgb(image: np.ndarray, valid: np.ndarray) -> np.ndarray:
     if selected.size == 0:
         return np.zeros_like(rgb)
     low, high = np.percentile(selected, [2, 98], axis=0)
+    constant_channels = high <= low
     high = np.where(high <= low, low + 1, high)
     display = np.clip((rgb - low) / (high - low), 0, 1)
-    display[..., high <= low + 1] = 0.5
+    display[..., constant_channels] = 0.5
     display[~valid] = 0
     return display
 
 
 def render_label_gallery(
-    manifest: dict[str, Any],
+    manifest: SnapshotManifest,
     snapshot_dir: Path,
     output_path: Path,
     *,
-    max_samples: int = 9,
+    max_samples: int = 12,
     seed: int = 42,
 ) -> None:
     """Save representative RGB, footprint-mask, and overlay examples.
@@ -188,7 +213,7 @@ def render_label_gallery(
         max_samples: Maximum number of tiles to include in the gallery.
         seed: Value used to choose the first sample from each split.
     """
-    plt = _pyplot()
+    plt = load_pyplot()
     samples = manifest["samples"]
     by_split = {
         split: sorted(
@@ -197,7 +222,7 @@ def render_label_gallery(
         )
         for split in ("train", "validation", "test")
     }
-    selected: list[dict[str, Any]] = []
+    selected: list[SnapshotSample] = []
     for split in ("train", "validation", "test"):
         group = by_split[split]
         if group:
@@ -224,7 +249,7 @@ def render_label_gallery(
             valid = image_source.dataset_mask() > 0
         with rasterio.open(snapshot_dir / sample["mask"]) as mask_source:
             mask = mask_source.read(1)
-        rgb = _display_rgb(image, valid)
+        rgb = stretch_rgb_for_display(image, valid)
         foreground = mask == 1
         short_id = sample["tile_id"].rsplit("_", 1)[-1]
         image_axis.imshow(rgb)
@@ -253,5 +278,5 @@ def render_label_gallery(
     )
     fig.tight_layout(rect=(0, 0, 1, 0.97))
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, dpi=160, bbox_inches="tight")
+    fig.savefig(output_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(fig)

@@ -7,6 +7,8 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 | Page | Read it to understand |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | How the planned local and AWS workflow connects preparation, training, evaluation, model releases and inference. Includes the Mermaid diagram and milestone links. |
+| [Cloud training](CLOUD_TRAINING.md) | Modal preparation, launch, persistence, and recorded baseline results. |
+| [Training and evaluation](TRAINING.md) | Train/validation/test responsibilities, metric definitions, example curves, and prediction previews. |
 | [Testing](TESTING.md) | What constitutes evidence for geographic alignment, model quality, and PV screening. |
 | [Development](DEVELOPMENT.md) | Where changes belong and how to keep code, notebooks, results, and the manual in sync. |
 
@@ -22,6 +24,8 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 
 - [Notebook README](../notebooks/README.md): human orientation for interactive work and the archived Limehouse experiment.
 - [Notebook AGENTS.md](../notebooks/AGENTS.md): working rules specific to that directory.
+- [Experiments README](../configs/experiments/README.md): how to create and validate experiment TOML files.
+- [Scripts README](../scripts/README.md): orientation for thin provider-specific launch adapters.
 - [Root README](../README.md) and [root AGENTS.md](../AGENTS.md): runnable commands and repository-wide conventions.
 
 Add a new page when a topic has decisions or rules worth recording. A new directory is useful when several pages share a subject.

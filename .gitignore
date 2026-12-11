@@ -14,3 +14,4 @@ dist/
 /data/spacenet/
 /runs/
 /.worktrees/
+.DS_Store
