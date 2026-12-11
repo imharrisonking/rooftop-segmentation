@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
+from PIL import Image
 from torch import nn
 
 from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
 from canopy.evaluation.runner import evaluate_model
+from canopy.visualisation.training import render_prediction_gallery
 
 
 class _MemoryDataset:
@@ -44,7 +48,9 @@ class _ZeroLogitModel(nn.Module):
         return torch.zeros((images.shape[0], 1, *images.shape[-2:]), dtype=images.dtype)
 
 
-def test_default_gallery_is_seeded_balanced_and_keeps_full_split_metrics() -> None:
+def test_default_gallery_is_seeded_balanced_and_keeps_full_split_metrics(
+    tmp_path: Path,
+) -> None:
     """Sample 12 foreground and 4 empty tiles without subsampling metrics."""
     dataset = _MemoryDataset()
     model = _ZeroLogitModel()
@@ -90,3 +96,12 @@ def test_default_gallery_is_seeded_balanced_and_keeps_full_split_metrics() -> No
     assert metrics == repeated_metrics
     assert selected_ids == repeated_ids
     assert selected_ids != alternate_ids
+
+    output_path = tmp_path / "prediction-gallery.png"
+    render_prediction_gallery(examples, output_path, split="validation")
+    with Image.open(tmp_path / "prediction-gallery-preview-01.jpg") as preview:
+        assert preview.format == "JPEG"
+        assert 0 < preview.width <= 1200
+        assert 0 < preview.height <= 2000
+    assert output_path.is_file()
+    assert len(list(tmp_path.glob("prediction-gallery-preview*.jpg"))) == 4

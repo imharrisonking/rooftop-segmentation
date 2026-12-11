@@ -1,6 +1,6 @@
 # Cloud training run plan
 
-**Status: Modal pilot completed; full-AOI baseline pending.** The four-tile smoke exposed a missing Rasterio system library and a symlinked-Volume path-return bug; both are fixed. A five-epoch, 128-tile pilot trained and ran validation evaluation on Modal. Its initial snapshot used a 200 m guard band; current baseline and pilot configs set the guard band to 0 m for future preparations. Existing snapshots and the completed pilot are unchanged.
+**Status: Full-AOI Modal baseline completed (validation + held-out test evaluated).** The 1 km density-stratified full `AOI_3_Paris` baseline (1,148 tiles, 30 epochs) completed on a Modal A10 GPU with best validation IoU **0.5099** (epoch 28) and held-out test IoU **0.4744**. Guard-band exclusions were removed in favour of centroid assignment across 1 km density-stratified blocks.
 
 ## Platform recommendation
 
@@ -83,21 +83,25 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 ### 3. Prepare and upload the full snapshot
 
-- Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2 --config configs/experiments/spacenet2-unet-baseline.toml` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. This uses the baseline config's 0 m guard band. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
+- Prepare the chosen SpaceNet 2 AOI with `canopy prepare-spacenet2 --config configs/experiments/spacenet2-unet-baseline.toml` on a machine with enough local disk, then upload the prepared snapshot to the Modal Volume. This uses the baseline config's 1 km density-stratified spatial blocks with centroid tile assignment. Do not use the four-tile fixture or a tiny `--max-tiles` subset for a benchmark run.
 - Inspect the manifest, split counts, `previews/split-map.png`, `previews/split-map-satellite.png`, and `previews/label-gallery.png`. Record the snapshot ID and resolve any split or alignment concerns before training.
 - The Modal function reads the prepared manifest and raster files from the mounted Volume; it does not fetch data during the training loop.
 
-### 3a. Diagnostic pilot (completed)
+### 3a. Completed Modal runs (pilots and full-AOI baseline)
 
-The completed 128-tile pilot used the earlier 200 m guard-band snapshot and the five-epoch baseline-width U-Net. Its split was 74 train, 47 validation, and 7 test tiles across four 5 km blocks (two train blocks, one validation block, and one test block). It measured runtime and CUDA allocator memory, then ran validation evaluation; it was not a benchmark. The train function used 96.4 seconds and peaked at 1.38 GiB allocated / 1.76 GiB reserved. The best validation checkpoint was epoch 5: IoU 0.1765, precision 0.1786, recall 0.9389, Dice 0.3001 on 47 tiles. The held-out test split was not evaluated.
+| Run | Snapshot ID (prefix) | Split | Epochs (best) | Val IoU | Val Dice | Val P / R | Test IoU |
+| --- | --- | --- | --- | ---: | ---: | --- | ---: |
+| 128-tile pilot (historical 5 km / 200 m guard) | — | 74 / 47 / 7 | 5 (5) | 0.1765 | 0.3001 | 0.1786 / 0.9389 | — |
+| 256-tile pilot (historical 5 km / 0 m guard) | `2cf7966334c7` | 143 / 93 / 20 | 10 (5) | 0.3467 | 0.5149 | 0.4628 / 0.5802 | — |
+| Full AOI (historical 5 km / 0 m guard) | `ecc2e3ef4454` | 614 / 398 / 84 | 30 (24) | 0.4518 | 0.6224 | 0.4900 / 0.8531 | — |
+| **Full AOI baseline (1 km stratified)** | **`a8145f16dfbe`** | **802 / 200 / 146** | **30 (28)** | **0.5099** | **0.6754** | **0.5740 / 0.8201** | **0.4744** |
 
-#### Guard-band sensitivity
+Key details for the frozen full-AOI 1 km baseline (`modal-paris-full-1km-baseline/20261211T111516.687867Z-spacenet2-unet-baseline`, commit `e97b1e4`):
 
-The 200 m guard was a conservative geographic embargo, not a requirement of the dataset format. On the downloaded 1,148-pair Paris archive, local preparation found 206 exclusions at 200 m, 128 at 100 m, and 52 at 0 m. Even at 0 m, tiles crossing an exact 5 km cell boundary remain excluded; complete cells are still assigned wholly to one split. The 100 m alternative leaves a 200 m edge-to-edge gap across adjacent split boundaries, while 0 m can place adjacent tiles on either side. The current baseline/pilot configs use 0 m by decision; review the new split map before training. The smoke config remains at 200 m to match its existing fixture workflow.
-
-A second 256-tile, 10-epoch guard-0 pilot snapshot is prepared locally but has not been uploaded or trained: snapshot `2cf7966334c77b6ecdf5e8831ed16ddfa1c2fcd169b521552e325aaed8b92cf2`, with 143 train, 93 validation, and 20 test tiles. Its split map still assigns validation and test to one spatial block each, so its quality signal will remain geographically limited.
-
-For the next quality-focused pilot, use `spacenet2-unet-pilot-256.toml`: 256 stratified tiles, ten epochs, and the same model width/batch size as baseline. More tiles improve sample coverage but do not add new spatial blocks to this AOI; validation quality remains a rough signal. The pilot measures memory/runtime, not final generalization.
+- **Dataset:** 1,148 Paris tiles across 66 × 1 km blocks (46 train / 10 validation / 10 test), stratified by per-block building density (6.25% train / 8.22% val / 8.88% test building pixels).
+- **Hardware & memory:** NVIDIA A10 (2 CPU cores, 16 GiB RAM), ~24 minutes wall-clock including setup/data loading for 30 epochs; peak CUDA memory ~1.38 GiB allocated / 1.76 GiB reserved.
+- **Held-out test evaluation (run once after freezing epoch 28, 146 tiles):** IoU **0.4744**, Dice **0.6435**, precision **0.5475**, recall **0.7805**, loss **0.5977**.
+- **Workspace spend:** Modal's December 2026 workspace summary after the pilot and baseline runs showed **$1.18 metered / $0 billed after credits** (well under the $5 cap). This is the workspace total, not a per-run cost attribution.
 
 ### 4. Train and preserve resumable state
 
@@ -138,10 +142,10 @@ Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GP
 
 ## Completion evidence for issue #3
 
-- [ ] A full-AOI snapshot and reviewed/frozen split are recorded.
-- [ ] The Modal wrapper completes on one CUDA GPU and records run provenance, hardware, software, settings, and history.
-- [ ] An interrupted run resumes from the latest optimizer-bearing checkpoint.
-- [ ] Best validation weights are distinct from the resume checkpoint.
-- [ ] Validation and post-selection test metrics/galleries are saved and traceable.
-- [ ] Modal Volume outputs persist, are readable back, and match the recorded run. If S3 export is chosen, verify the private prefix and artifacts separately.
+- [x] A full-AOI snapshot (`a8145f16dfbe`, 1,148 tiles, 1 km density-stratified blocks) and reviewed/frozen split are recorded.
+- [x] The Modal wrapper completes on one CUDA GPU (`NVIDIA A10`) and records run provenance, hardware, software, settings, and history.
+- [ ] Remote interruption/resume verified. The CPU integration test exercises optimizer-bearing checkpoint resume; per-epoch Modal Volume commits verify persistence, not a successful remote resume.
+- [x] Best validation weights (`best_model.pt`) are distinct from the resume checkpoint (`latest_checkpoint.pt`).
+- [x] Validation (IoU 0.5099) and post-selection test (IoU 0.4744) metrics and balanced galleries are saved and traceable.
+- [x] Modal Volume outputs persist, are readable back, and match the recorded run.
 - [ ] PR comments show the important graphs/results with context; model-quality conclusions are not drawn from the tiny smoke fixture.

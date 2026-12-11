@@ -13,6 +13,10 @@ from canopy.visualisation.data import load_pyplot, stretch_rgb_for_display
 if TYPE_CHECKING:
     from canopy.evaluation.runner import PredictionExample
 
+GALLERY_PREVIEW_MAX_WIDTH = 1200
+GALLERY_PREVIEW_MAX_HEIGHT = 2000
+GALLERY_PREVIEW_TILES_PER_PAGE = 4
+
 
 def render_training_curves(history_path: Path, output_path: Path) -> None:
     """Plot train/validation loss and validation foreground metrics.
@@ -78,6 +82,11 @@ def render_prediction_gallery(
     blue for false negatives. Invalid pixels are shown in gray in the reference
     panel and excluded from the error overlay.
 
+    Also save JPEG preview pages beside the detailed PNG, starting with
+    ``<output-stem>-preview-01.jpg`` then ``<output-stem>-preview-02.jpg``.
+    Pages contain at most four tiles and fit inside 1200 × 2000 pixels without
+    changing aspect ratio. Scoring and source arrays are unchanged.
+
     Args:
         examples: Ordered model predictions and matching image/target arrays.
         output_path: Destination PNG path; parent directories are created.
@@ -89,6 +98,23 @@ def render_prediction_gallery(
     """
     if not examples:
         raise ValueError("No prediction examples are available for the gallery")
+    _render_prediction_panels(examples, output_path, split=split, preview=False)
+    for start in range(0, len(examples), GALLERY_PREVIEW_TILES_PER_PAGE):
+        page = start // GALLERY_PREVIEW_TILES_PER_PAGE + 1
+        suffix = f"-{page:02d}"
+        preview_path = output_path.with_name(f"{output_path.stem}-preview{suffix}.jpg")
+        _render_prediction_panels(
+            examples[start : start + GALLERY_PREVIEW_TILES_PER_PAGE],
+            preview_path,
+            split=f"{split} · preview page {page}",
+            preview=True,
+        )
+
+
+def _render_prediction_panels(
+    examples: list[PredictionExample], output_path: Path, *, split: str, preview: bool
+) -> None:
+    """Render a detailed gallery or one uniformly scaled preview page."""
     plt = load_pyplot()
     columns = 4
     figure, axes = plt.subplots(
@@ -121,7 +147,12 @@ def render_prediction_gallery(
         )
 
         panels = (rgb, reference_rgb, prediction_rgb, error_overlay)
-        titles = ("RGB", "Reference", "Prediction", "Errors · green=TP red=FP blue=FN")
+        titles = (
+            f"RGB · {example['tile_id']}",
+            "Reference",
+            "Prediction",
+            "Errors · green=TP red=FP blue=FN",
+        )
         for axis, panel, title in zip(axes[row], panels, titles, strict=True):
             axis.imshow(panel)
             axis.set_title(title)
@@ -130,5 +161,13 @@ def render_prediction_gallery(
     figure.suptitle(f"SpaceNet 2 {split} predictions", y=1.0)
     figure.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_path, dpi=160, bbox_inches="tight")
+    if preview:
+        preview_dpi = min(
+            GALLERY_PREVIEW_MAX_WIDTH / figure.get_figwidth(),
+            GALLERY_PREVIEW_MAX_HEIGHT / figure.get_figheight(),
+        )
+        # A fixed canvas enforces the pixel cap; one DPI preserves aspect ratio.
+        figure.savefig(output_path, dpi=preview_dpi, facecolor="white")
+    else:
+        figure.savefig(output_path, dpi=160, bbox_inches="tight")
     plt.close(figure)

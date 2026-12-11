@@ -16,3 +16,5 @@ The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting
 | Can the PV result be trusted for screening? | Test the area and unit conversions on known examples. Run identical scenarios against reference and predicted footprints, and examine disagreements at both building and pilot-area scales. |
 
 When fixing a failure, use the smallest check that reproduces it. Keep dataset- or GPU-dependent evaluations separate from the quick local checks. Save figures for review alongside the run settings and tile IDs needed to reproduce them.
+
+Prediction galleries save both a detailed PNG and paginated JPEG previews (`prediction-gallery-preview-01.jpg`, then `prediction-gallery-preview-02.jpg`, etc.; at most four tiles and 1200 × 2000 pixels per page). Previews preserve aspect ratio. Use them in reviews and open the detailed image locally for individual boundaries. Preview resizing never affects scoring. See [Training and evaluation](TRAINING.md) for metric definitions and captioned baseline figures.

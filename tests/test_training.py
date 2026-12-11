@@ -166,6 +166,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
         gallery["selected_tile_ids"]
     )
     assert (evaluation_dir / "prediction-gallery.png").is_file()
+    assert (evaluation_dir / "prediction-gallery-preview-01.jpg").is_file()
 
     test_dir = tmp_path / "test"
     subprocess.run(

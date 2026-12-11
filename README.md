@@ -86,6 +86,8 @@ Inspect `manifest.json`, `previews/split-map.png`, `previews/split-map-satellite
 
 ## Train and evaluate the SpaceNet 2 baseline
 
+See [Training and evaluation](docs/TRAINING.md) for metric definitions, example training curves, prediction previews, and how to interpret the baseline results.
+
 Install the optional training dependency once:
 
 ```sh
@@ -116,6 +118,8 @@ uv run --locked --extra training canopy evaluate \
 ```
 
 Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over all observed pixels in the split, plus a prediction gallery with tile IDs and error overlays (default: a deterministic seeded mix of up to 12 foreground tiles and 4 empty controls). Pass `--gallery-count` or `--gallery-seed` to adjust the gallery without changing full-split metrics. Use validation to select the model and threshold; evaluate `--split test` only once after selection is frozen.
+
+For new evaluations, open `prediction-gallery-preview-01.jpg` and subsequent `-preview-02.jpg` pages for lightweight review (four tiles per page). The detailed `prediction-gallery.png` is retained for zooming locally. Existing runs need local preview conversion, not another test evaluation.
 
 ### Modal account and CLI setup
 
