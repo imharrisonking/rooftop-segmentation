@@ -105,8 +105,9 @@ def _evaluate(args: argparse.Namespace) -> int:
         report_path.write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
-        gallery_path = output_dir / "prediction-gallery.png"
-        render_prediction_gallery(examples, gallery_path, split=args.split)
+        gallery_pages = render_prediction_gallery(
+            examples, output_dir, split=args.split
+        )
         run_dir = checkpoint.parent
         run_metadata_path = run_dir / "run.json"
         if run_metadata_path.is_file():
@@ -137,7 +138,7 @@ def _evaluate(args: argparse.Namespace) -> int:
         )
     )
     print(f"Report: {report_path}")
-    print(f"Prediction gallery: {gallery_path}")
+    print(f"Prediction gallery ({len(gallery_pages)} pages): {gallery_pages[0]}")
     return 0
 
 

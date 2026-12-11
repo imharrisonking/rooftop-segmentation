@@ -345,9 +345,7 @@ def evaluate_remote(
     report_path.write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    render_prediction_gallery(
-        examples, output_dir / "prediction-gallery.png", split=split
-    )
+    render_prediction_gallery(examples, output_dir, split=split)
     VOLUME.commit()
     return _volume_relative_path(report_path, VOLUME_ROOT)
 

@@ -165,7 +165,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
     assert gallery["foreground_tile_count"] + gallery["empty_tile_count"] == len(
         gallery["selected_tile_ids"]
     )
-    assert (evaluation_dir / "prediction-gallery.png").is_file()
+    assert not (evaluation_dir / "prediction-gallery.png").exists()
     assert (evaluation_dir / "prediction-gallery-preview-01.jpg").is_file()
 
     test_dir = tmp_path / "test"
@@ -191,7 +191,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
     test_report = json.loads((test_dir / "metrics.json").read_text(encoding="utf-8"))
     assert test_report["split"] == "test"
     assert test_report["dataset_snapshot_id"] == report["dataset_snapshot_id"]
-    assert (test_dir / "prediction-gallery.png").is_file()
+    assert (test_dir / "prediction-gallery-preview-01.jpg").is_file()
 
 
 @pytest.mark.integration

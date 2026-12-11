@@ -77,9 +77,8 @@ Images contain SpaceNet 2 Paris imagery and annotations, CC BY-SA 4.0; see [fixt
 New evaluations automatically write:
 
 - `metrics.json`: full-split metrics, checkpoint/snapshot provenance, selected gallery IDs and seed.
-- `prediction-gallery.png`: detailed image for local inspection.
-- `prediction-gallery-preview-01.jpg`, `prediction-gallery-preview-02.jpg`, etc.: JPEG preview pages, at most four tiles per page and 1200 × 2000 pixels per image, preserving aspect ratio.
+- `prediction-gallery-preview-01.jpg`, `prediction-gallery-preview-02.jpg`, etc.: 2560 × 2560 JPEG pages rendered directly from the selected tiles. Each page has four rows and four columns, with unused rows left blank on the last page.
 
-Use the JPEG pages for quick sharing; zoom the detailed 160-DPI PNG locally for boundaries and tile IDs. More examples add preview pages rather than squeezing all panels into one image. DPI describes figure rendering density; pixel dimensions determine screen size and detail. Preview resizing is a rendering concern in `canopy.visualisation.training`, not an extra orchestration stage, and never changes inference resolution or metrics. Existing saved PNGs can be resized locally without rerunning training or test inference.
+Each page is rendered at 160 DPI with JPEG quality 92 and full colour resolution for the error overlays. Adding examples adds pages, not smaller panels or a larger combined PNG. This is a rendering decision and does not change inference or metrics. Older runs can still contain the original PNG.
 
 Other run artifacts: `run.json` (provenance), `resolved-config.json` and `source-config.toml` (settings), `history.jsonl` (epochs), `best_model.json` (selection), `best_model.pt` (selected weights), and `latest_checkpoint.pt` (model, optimizer and resume state). Checkpoint persistence alone is not proof of successful interruption/resume; the CPU smoke suite explicitly exercises resume.

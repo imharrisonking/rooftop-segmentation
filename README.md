@@ -119,7 +119,7 @@ uv run --locked --extra training canopy evaluate \
 
 Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over all observed pixels in the split, plus a prediction gallery with tile IDs and error overlays (default: a deterministic seeded mix of up to 12 foreground tiles and 4 empty controls). Pass `--gallery-count` or `--gallery-seed` to adjust the gallery without changing full-split metrics. Use validation to select the model and threshold; evaluate `--split test` only once after selection is frozen.
 
-For new evaluations, open `prediction-gallery-preview-01.jpg` and subsequent `-preview-02.jpg` pages for lightweight review (four tiles per page). The detailed `prediction-gallery.png` is retained for zooming locally. Existing runs need local preview conversion, not another test evaluation.
+Open `prediction-gallery-preview-01.jpg` first. Each 2560 × 2560 JPEG shows up to four tiles in four columns; the default 16-tile gallery has four pages. No combined prediction PNG is generated.
 
 ### Modal account and CLI setup
 
@@ -179,7 +179,7 @@ uv run --locked --extra training modal run \
   --split validation
 ```
 
-Pass `--gallery-seed <N>` to sample a different set of 12 foreground + 4 empty tiles for visual inspection without retraining. Download the run artifacts locally (into the gitignored `runs/` directory) to inspect `run.json`, `history.jsonl`, `training-curves.png`, `evaluation/validation/metrics.json`, and `evaluation/validation/prediction-gallery.png`:
+Pass `--gallery-seed <N>` to sample a different set of 12 foreground + 4 empty tiles for visual inspection without retraining. Download the run artifacts locally (into the gitignored `runs/` directory) to inspect `run.json`, `history.jsonl`, `training-curves.png`, `evaluation/validation/metrics.json`, and the numbered JPEG pages alongside the metrics:
 
 ```sh
 uv run --locked modal volume get canopy-spacenet \

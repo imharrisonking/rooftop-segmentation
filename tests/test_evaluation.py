@@ -97,11 +97,13 @@ def test_default_gallery_is_seeded_balanced_and_keeps_full_split_metrics(
     assert selected_ids == repeated_ids
     assert selected_ids != alternate_ids
 
-    output_path = tmp_path / "prediction-gallery.png"
-    render_prediction_gallery(examples, output_path, split="validation")
-    with Image.open(tmp_path / "prediction-gallery-preview-01.jpg") as preview:
-        assert preview.format == "JPEG"
-        assert 0 < preview.width <= 1200
-        assert 0 < preview.height <= 2000
-    assert output_path.is_file()
-    assert len(list(tmp_path.glob("prediction-gallery-preview*.jpg"))) == 4
+    pages = render_prediction_gallery(examples[:5], tmp_path, split="validation")
+    assert [page.name for page in pages] == [
+        "prediction-gallery-preview-01.jpg",
+        "prediction-gallery-preview-02.jpg",
+    ]
+    for page in pages:
+        with Image.open(page) as preview:
+            assert preview.format == "JPEG"
+            assert preview.size == (2560, 2560)
+    assert not list(tmp_path.glob("*.png"))
