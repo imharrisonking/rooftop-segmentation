@@ -1,0 +1,7 @@
+"""Shared defaults for evaluation artifacts."""
+
+DEFAULT_GALLERY_COUNT = 16
+DEFAULT_GALLERY_SEED = 42
+GALLERY_FOREGROUND_NUMERATOR = 3
+GALLERY_FOREGROUND_DENOMINATOR = 4
+GALLERY_SELECTION_STRATEGY = "seeded_foreground_empty_reservoir"

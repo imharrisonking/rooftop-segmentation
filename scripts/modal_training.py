@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 
 import modal
 
+from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REMOTE_PROJECT_ROOT = Path("/root/canopy")
 REMOTE_CONFIG_ROOT = REMOTE_PROJECT_ROOT / "configs" / "experiments"
@@ -290,7 +292,8 @@ def evaluate_remote(
     manifest_relative_path: str,
     run_path_relative: str,
     split: str,
-    gallery_count: int = 12,
+    gallery_count: int = DEFAULT_GALLERY_COUNT,
+    gallery_seed: int = DEFAULT_GALLERY_SEED,
 ) -> str:
     """Run Canopy's evaluator and persist its report/gallery to the volume.
 
@@ -299,6 +302,7 @@ def evaluate_remote(
         run_path_relative: Run directory returned by ``train_remote``.
         split: ``validation`` or ``test``; test should follow model selection.
         gallery_count: Maximum validation/test examples to save in the gallery.
+        gallery_seed: Seed used to sample foreground and empty examples.
 
     Returns:
         Metrics report path relative to the mounted Modal Volume.
@@ -312,11 +316,12 @@ def evaluate_remote(
     )
     logger.info(
         "Modal evaluation request received: manifest=%s run_path=%s split=%s "
-        "gallery_count=%d",
+        "gallery_count=%d gallery_seed=%d",
         manifest_relative_path,
         run_path_relative,
         split,
         gallery_count,
+        gallery_seed,
     )
     from canopy.evaluation.runner import evaluate_checkpoint
     from canopy.training.engine import resolve_device
@@ -333,6 +338,7 @@ def evaluate_remote(
         device=resolve_device("cuda"),
         split=split,  # type: ignore[arg-type]
         gallery_count=gallery_count,
+        gallery_seed=gallery_seed,
     )
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / "metrics.json"
@@ -354,7 +360,8 @@ def main(
     run_id: str = "",
     run_path: str = "",
     split: str = "validation",
-    gallery_count: int = 12,
+    gallery_count: int = DEFAULT_GALLERY_COUNT,
+    gallery_seed: int = DEFAULT_GALLERY_SEED,
 ) -> None:
     """Dispatch a local Modal command to Canopy's remote train/evaluate logic.
 
@@ -366,6 +373,7 @@ def main(
         run_path: Volume-relative run directory returned by the training action.
         split: Validation or test split for the evaluation action.
         gallery_count: Maximum validation/test examples to include in the gallery.
+        gallery_seed: Seed used to sample foreground and empty examples.
 
     Raises:
         ValueError: If the action is invalid or evaluation lacks a run path.
@@ -380,7 +388,9 @@ def main(
     elif action == "evaluate":
         if not run_path:
             raise ValueError("--run-path is required for evaluation")
-        report_path = evaluate_remote.remote(manifest, run_path, split, gallery_count)
+        report_path = evaluate_remote.remote(
+            manifest, run_path, split, gallery_count, gallery_seed
+        )
         print(f"Evaluation report in Modal Volume: {report_path}")
     else:
         raise ValueError("action must be 'train' or 'evaluate'")

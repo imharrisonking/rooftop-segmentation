@@ -126,7 +126,7 @@ Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GP
 
 ### 5. Evaluate, review, and collect outputs
 
-- Review validation metrics and the prediction gallery first. Model selection and any threshold choice belong on validation.
+- Review validation metrics and the prediction gallery first. The default gallery is a deterministic seeded sample of up to 12 tiles with annotated foreground and 4 empty-tile controls; `--gallery-seed` changes the examples without changing full-split metrics. Model selection and any threshold choice belong on validation.
 - Use the wrapper with `--action evaluate --split validation` first. Once the checkpoint and settings are frozen, run it with `--split test` exactly once for the benchmark result.
 - After evaluation, download the run directory from the Volume and verify the config, metadata, history, checkpoint, metrics, and galleries are readable. The evaluator's returned path points to `evaluation/<split>/metrics.json`; the prediction gallery is beside it.
 - In the PR, attach the split map, training curves, and selected validation/test examples with captions that state the snapshot, split, run/config/checkpoint, and what to inspect. Clearly label smoke outputs versus full-AOI results.

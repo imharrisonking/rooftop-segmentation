@@ -10,7 +10,6 @@ from pathlib import Path
 
 from canopy.data.spacenet2 import (
     DEFAULT_BLOCK_SIZE_M,
-    DEFAULT_GALLERY_COUNT,
     DEFAULT_GUARD_BAND_M,
     DEFAULT_IMAGE_PRODUCT,
     DEFAULT_SEED,
@@ -20,6 +19,10 @@ from canopy.data.spacenet2 import (
     SpaceNetPreparationError,
     prepare_spacenet2,
 )
+from canopy.data.spacenet2 import (
+    DEFAULT_GALLERY_COUNT as DEFAULT_PREPARATION_GALLERY_COUNT,
+)
+from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
 
 
 def _train(args: argparse.Namespace) -> int:
@@ -68,7 +71,7 @@ def _evaluate(args: argparse.Namespace) -> int:
     """Evaluate a saved best model and write metrics and prediction examples.
 
     Args:
-        args: Parsed manifest, checkpoint, device, split, and output options.
+        args: Parsed manifest, checkpoint, device, split, gallery, and output options.
 
     Returns:
         The process status code: zero on success and two on workflow failure.
@@ -97,6 +100,7 @@ def _evaluate(args: argparse.Namespace) -> int:
             device=resolve_device(args.device),
             split=args.split,
             gallery_count=args.gallery_count,
+            gallery_seed=args.gallery_seed,
         )
         report_path = output_dir / "metrics.json"
         report_path.write_text(
@@ -234,7 +238,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prepare.add_argument("--test-fraction", type=float, default=DEFAULT_TEST_FRACTION)
     prepare.add_argument("--seed", type=int, default=DEFAULT_SEED)
-    prepare.add_argument("--gallery-count", type=int, default=DEFAULT_GALLERY_COUNT)
+    prepare.add_argument(
+        "--gallery-count", type=int, default=DEFAULT_PREPARATION_GALLERY_COUNT
+    )
     prepare.add_argument(
         "--max-tiles",
         type=int,
@@ -264,7 +270,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--split", choices=("validation", "test"), default="validation"
     )
     evaluate.add_argument("--output-dir", type=Path)
-    evaluate.add_argument("--gallery-count", type=int, default=12)
+    evaluate.add_argument("--gallery-count", type=int, default=DEFAULT_GALLERY_COUNT)
+    evaluate.add_argument("--gallery-seed", type=int, default=DEFAULT_GALLERY_SEED)
     evaluate.set_defaults(handler=_evaluate)
     return parser
 

@@ -151,6 +151,12 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
         report["aggregation"] == "micro over all observed pixels in the selected split"
     )
     assert {"iou", "precision", "recall", "dice"} <= report["metrics"].keys()
+    gallery = report["gallery"]
+    assert gallery["seed"] == 42
+    assert gallery["strategy"] == "seeded_foreground_empty_reservoir"
+    assert gallery["foreground_tile_count"] + gallery["empty_tile_count"] == len(
+        gallery["selected_tile_ids"]
+    )
     assert (evaluation_dir / "prediction-gallery.png").is_file()
 
     test_dir = tmp_path / "test"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
@@ -13,6 +14,13 @@ from numpy.typing import NDArray
 from torch import nn
 
 from canopy.evaluation.metrics import BinaryCounts
+from canopy.evaluation.policy import (
+    DEFAULT_GALLERY_COUNT,
+    DEFAULT_GALLERY_SEED,
+    GALLERY_FOREGROUND_DENOMINATOR,
+    GALLERY_FOREGROUND_NUMERATOR,
+    GALLERY_SELECTION_STRATEGY,
+)
 from canopy.models.unet import UNet
 from canopy.training.config import (
     ExperimentConfig,
@@ -47,7 +55,78 @@ class EvaluationReport(TypedDict):
     threshold: float
     aggregation: str
     empty_foreground_policy: str
+    gallery: GallerySelectionReport
     metrics: dict[str, float | int]
+
+
+class GallerySelectionReport(TypedDict):
+    """Reproducible selection details for the saved prediction gallery."""
+
+    strategy: str
+    seed: int
+    selected_tile_ids: list[str]
+    foreground_tile_count: int
+    empty_tile_count: int
+
+
+class _GallerySampler:
+    """Maintain a deterministic reservoir of foreground and empty examples."""
+
+    def __init__(self, count: int, seed: int) -> None:
+        foreground_count = (
+            count * GALLERY_FOREGROUND_NUMERATOR + GALLERY_FOREGROUND_DENOMINATOR - 1
+        ) // GALLERY_FOREGROUND_DENOMINATOR
+        self._foreground_limit = foreground_count
+        self._empty_limit = count - foreground_count
+        self._random = random.Random(seed)
+        self._foreground_seen = 0
+        self._empty_seen = 0
+        self._foreground: list[PredictionExample] = []
+        self._empty: list[PredictionExample] = []
+
+    def add(self, example: PredictionExample) -> None:
+        """Consider one tile for the foreground or empty gallery quota."""
+        observed_target = example["target"][example["valid"]]
+        if observed_target.size == 0:
+            return
+        if np.any(observed_target > 0):
+            self._add_to_reservoir(
+                example,
+                self._foreground,
+                self._foreground_limit,
+                "foreground",
+            )
+        else:
+            self._add_to_reservoir(example, self._empty, self._empty_limit, "empty")
+
+    def _add_to_reservoir(
+        self,
+        example: PredictionExample,
+        reservoir: list[PredictionExample],
+        limit: int,
+        category: Literal["foreground", "empty"],
+    ) -> None:
+        """Apply seeded reservoir sampling within one tile category."""
+        if limit == 0:
+            return
+        if category == "foreground":
+            self._foreground_seen += 1
+            seen = self._foreground_seen
+        else:
+            self._empty_seen += 1
+            seen = self._empty_seen
+        if len(reservoir) < limit:
+            reservoir.append(example)
+            return
+        replacement_index = self._random.randrange(seen)
+        if replacement_index < limit:
+            reservoir[replacement_index] = example
+
+    def examples(self) -> list[PredictionExample]:
+        """Return selected examples in stable category and tile-ID order."""
+        foreground = sorted(self._foreground, key=lambda example: example["tile_id"])
+        empty = sorted(self._empty, key=lambda example: example["tile_id"])
+        return [*foreground, *empty]
 
 
 def evaluate_model(
@@ -59,7 +138,8 @@ def evaluate_model(
     num_workers: int,
     threshold: float,
     positive_weight: float,
-    capture_count: int = 0,
+    capture_count: int = DEFAULT_GALLERY_COUNT,
+    gallery_seed: int = DEFAULT_GALLERY_SEED,
 ) -> tuple[dict[str, float | int], list[PredictionExample]]:
     """Evaluate a model using nodata-aware micro-aggregated pixel metrics.
 
@@ -71,12 +151,18 @@ def evaluate_model(
         num_workers: Number of data-loader worker processes.
         threshold: Probability threshold used to classify foreground.
         positive_weight: Positive-class weight used to report BCE loss.
-        capture_count: Maximum number of ordered examples to retain for a gallery.
+        capture_count: Maximum number of examples to retain for a gallery.
+        gallery_seed: Seed used to sample foreground and empty tiles reproducibly.
 
     Returns:
-        Aggregate loss/metrics and optional input, target, validity, and
-        prediction arrays for the first selected samples.
+        Aggregate loss/metrics and selected input, target, validity, and
+        prediction arrays for the gallery. Metrics always use the full dataset.
+
+    Raises:
+        ValueError: If the gallery count is less than one.
     """
+    if capture_count < 1:
+        raise ValueError("capture_count must be at least one")
     loader = build_data_loader(
         dataset,
         batch_size=batch_size,
@@ -87,7 +173,7 @@ def evaluate_model(
     counts = BinaryCounts()
     loss_total = 0.0
     valid_total = 0
-    examples: list[PredictionExample] = []
+    gallery = _GallerySampler(capture_count, gallery_seed)
     model.eval()
     with torch.inference_mode():
         for images, targets, valid, tile_ids in loader:
@@ -106,11 +192,7 @@ def evaluate_model(
                 valid_total += valid_count
             counts.update(logits, targets, valid, threshold)
             for index, tile_id in enumerate(tile_ids):
-                if capture_count and len(examples) >= capture_count:
-                    break
-                if not capture_count:
-                    break
-                examples.append(
+                gallery.add(
                     {
                         "tile_id": tile_id,
                         "image": images[index].cpu().numpy(),
@@ -128,7 +210,7 @@ def evaluate_model(
         "sample_count": len(dataset),
         **counts.as_metrics(),
     }
-    return metrics, examples
+    return metrics, gallery.examples()
 
 
 def evaluate_checkpoint(
@@ -137,7 +219,8 @@ def evaluate_checkpoint(
     *,
     device: torch.device,
     split: Literal["validation", "test"],
-    gallery_count: int = 12,
+    gallery_count: int = DEFAULT_GALLERY_COUNT,
+    gallery_seed: int = DEFAULT_GALLERY_SEED,
 ) -> tuple[EvaluationReport, list[PredictionExample]]:
     """Load a saved best model and evaluate it without running training.
 
@@ -150,7 +233,8 @@ def evaluate_checkpoint(
         checkpoint_path: Run-local ``best_model.pt`` state-dictionary file.
         device: Explicit device used for inference.
         split: Validation split, or frozen test split after model selection.
-        gallery_count: Maximum number of ordered examples to return for review.
+        gallery_count: Maximum number of examples to return for review.
+        gallery_seed: Seed used to sample foreground and empty tiles reproducibly.
 
     Returns:
         A report containing snapshot/checkpoint provenance and aggregate
@@ -204,6 +288,10 @@ def evaluate_checkpoint(
         threshold=float(config["training"]["threshold"]),
         positive_weight=float(config["training"]["positive_weight"]),
         capture_count=gallery_count,
+        gallery_seed=gallery_seed,
+    )
+    foreground_count = sum(
+        bool(np.any(example["target"][example["valid"]] > 0)) for example in examples
     )
     report: EvaluationReport = {
         "dataset_snapshot_id": dataset.snapshot_id,
@@ -217,6 +305,13 @@ def evaluate_checkpoint(
         "empty_foreground_policy": (
             "A zero denominator scores 1.0; nodata pixels are excluded."
         ),
+        "gallery": {
+            "strategy": GALLERY_SELECTION_STRATEGY,
+            "seed": gallery_seed,
+            "selected_tile_ids": [example["tile_id"] for example in examples],
+            "foreground_tile_count": foreground_count,
+            "empty_tile_count": len(examples) - foreground_count,
+        },
         "metrics": metrics,
     }
     logger.info(
