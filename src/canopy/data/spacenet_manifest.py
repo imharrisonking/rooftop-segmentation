@@ -14,14 +14,6 @@ class TileLocation(TypedDict):
     bounds_m: list[float]
 
 
-class ExcludedTile(TileLocation):
-    """Source tile omitted by spatial grouping."""
-
-    reason: str
-    source_image: str
-    source_labels: str
-
-
 class SnapshotSample(TileLocation):
     """A prepared sample with relative file paths and content hashes."""
 
@@ -45,8 +37,6 @@ class SpatialSplit(TypedDict):
 
     method: str
     block_size_m: float
-    guard_band_m: float
-    guard_band_action: str
     fractions_apply_to: str
     validation_fraction: float
     test_fraction: float
@@ -84,7 +74,6 @@ class SnapshotIdentity(TypedDict):
     split_crs: str
     preparation: Preparation
     samples: list[SnapshotSample]
-    excluded_tiles: list[ExcludedTile]
 
 
 class SnapshotVisualisations(TypedDict):

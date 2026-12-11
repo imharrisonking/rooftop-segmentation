@@ -30,7 +30,6 @@ class DatasetSettings(TypedDict):
     num_workers: int
     augment: NotRequired[bool]
     block_size_m: NotRequired[float]
-    guard_band_m: NotRequired[float]
 
 
 class TrainingSettings(TypedDict):
@@ -118,10 +117,6 @@ def _normalize_experiment_config(raw_config: object) -> ExperimentConfig:
     if "block_size_m" in dataset:
         dataset["block_size_m"] = _require_float(
             dataset["block_size_m"], "dataset.block_size_m"
-        )
-    if "guard_band_m" in dataset:
-        dataset["guard_band_m"] = _require_float(
-            dataset["guard_band_m"], "dataset.guard_band_m"
         )
 
     training["epochs"] = _require_integer(training.get("epochs"), "training.epochs")
@@ -217,8 +212,6 @@ def validate_experiment_config(config: ExperimentConfig) -> None:
         raise ValueError("dataset.image_scale must be positive")
     if "block_size_m" in dataset and dataset["block_size_m"] <= 0:
         raise ValueError("dataset.block_size_m must be positive")
-    if dataset.get("guard_band_m", 0.0) < 0:
-        raise ValueError("dataset.guard_band_m must be non-negative")
     if dataset["batch_size"] < 1:
         raise ValueError("dataset.batch_size must be positive")
     if dataset["num_workers"] < 0:
@@ -242,7 +235,7 @@ def validate_experiment_config(config: ExperimentConfig) -> None:
         raise ValueError("training.threshold must be between zero and one")
 
 
-def validate_guard_band_matches_manifest(
+def validate_spatial_split_matches_manifest(
     config: ExperimentConfig, manifest_path: Path
 ) -> None:
     """Ensure configured spatial-split settings match the selected snapshot.
@@ -252,38 +245,23 @@ def validate_guard_band_matches_manifest(
         manifest_path: Prepared snapshot manifest used for the run.
 
     Raises:
-        ValueError: If the config and manifest use different guard distances
-            or block sizes, or if the manifest does not record them.
+        ValueError: If the config and manifest use different block sizes, or if
+            the manifest does not record its block size.
         OSError: If the manifest cannot be read.
     """
-    expected_guard = config["dataset"].get("guard_band_m")
     expected_block = config["dataset"].get("block_size_m")
-    if expected_guard is None and expected_block is None:
+    if expected_block is None:
         return
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if expected_guard is not None:
-        try:
-            actual_guard = manifest["preparation"]["spatial_split"]["guard_band_m"]
-        except (KeyError, TypeError) as error:
-            raise ValueError(
-                "Snapshot manifest is missing spatial_split.guard_band_m"
-            ) from error
-        if float(actual_guard) != float(expected_guard):
-            raise ValueError(
-                "Experiment config guard_band_m="
-                f"{float(expected_guard):g} differs from snapshot manifest "
-                f"guard_band_m={float(actual_guard):g}"
-            )
-    if expected_block is not None:
-        try:
-            actual_block = manifest["preparation"]["spatial_split"]["block_size_m"]
-        except (KeyError, TypeError) as error:
-            raise ValueError(
-                "Snapshot manifest is missing spatial_split.block_size_m"
-            ) from error
-        if float(actual_block) != float(expected_block):
-            raise ValueError(
-                "Experiment config block_size_m="
-                f"{float(expected_block):g} differs from snapshot manifest "
-                f"block_size_m={float(actual_block):g}"
-            )
+    try:
+        actual_block = manifest["preparation"]["spatial_split"]["block_size_m"]
+    except (KeyError, TypeError) as error:
+        raise ValueError(
+            "Snapshot manifest is missing spatial_split.block_size_m"
+        ) from error
+    if float(actual_block) != float(expected_block):
+        raise ValueError(
+            "Experiment config block_size_m="
+            f"{float(expected_block):g} differs from snapshot manifest "
+            f"block_size_m={float(actual_block):g}"
+        )

@@ -27,7 +27,7 @@ from canopy.models.unet import UNet
 from canopy.training.config import (
     ExperimentConfig,
     load_experiment_config,
-    validate_guard_band_matches_manifest,
+    validate_spatial_split_matches_manifest,
 )
 from canopy.training.data import SpaceNetDataset, SplitName, build_data_loader
 from canopy.training.losses import masked_binary_cross_entropy_sum
@@ -159,7 +159,7 @@ def train_model(
     seed = int(config["experiment"]["seed"])
     _seed_random_generators(seed, device)
     manifest_path = manifest_path.resolve(strict=True)
-    validate_guard_band_matches_manifest(config, manifest_path)
+    validate_spatial_split_matches_manifest(config, manifest_path)
     logger.info("Loading training and validation tiles from %s", manifest_path)
     train_dataset = _make_dataset(manifest_path, "train", config)
     validation_dataset = _make_dataset(manifest_path, "validation", config)

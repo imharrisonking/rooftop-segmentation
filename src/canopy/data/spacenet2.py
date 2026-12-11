@@ -12,7 +12,6 @@ from pathlib import Path
 from rasterio.crs import CRS
 
 from canopy.data.spacenet_manifest import (
-    ExcludedTile,
     Preparation,
     SnapshotIdentity,
     SnapshotManifest,
@@ -22,7 +21,7 @@ from canopy.data.spacenet_manifest import (
 from canopy.data.spacenet_masks import write_footprint_mask
 from canopy.data.spacenet_splits import (
     assign_spatial_splits,
-    partition_tiles_by_eligibility,
+    inspect_tiles_for_split,
     resolve_snapshot_crs,
     select_tile_subset,
 )
@@ -51,8 +50,7 @@ __all__ = [
 
 DEFAULT_IMAGE_PRODUCT = "PS-RGB"
 DEFAULT_SOURCE_SPLIT = "train"
-DEFAULT_BLOCK_SIZE_M = 5000.0
-DEFAULT_GUARD_BAND_M = 200
+DEFAULT_BLOCK_SIZE_M = 1000.0
 DEFAULT_VALIDATION_FRACTION = 0.15
 DEFAULT_TEST_FRACTION = 0.15
 DEFAULT_SEED = 42
@@ -69,7 +67,6 @@ def prepare_spacenet2(
     image_product: str = DEFAULT_IMAGE_PRODUCT,
     source_split: str = DEFAULT_SOURCE_SPLIT,
     block_size_m: float = DEFAULT_BLOCK_SIZE_M,
-    guard_band_m: float = DEFAULT_GUARD_BAND_M,
     validation_fraction: float = DEFAULT_VALIDATION_FRACTION,
     test_fraction: float = DEFAULT_TEST_FRACTION,
     seed: int = DEFAULT_SEED,
@@ -92,7 +89,6 @@ def prepare_spacenet2(
         image_product: RGB product name, such as ``PS-RGB``.
         source_split: Source archive split recorded in the manifest.
         block_size_m: Side length of projected spatial split blocks.
-        guard_band_m: Distance from block edges at which tiles are excluded.
         validation_fraction: Target share of spatial blocks assigned to validation.
         test_fraction: Target share of spatial blocks assigned to test.
         seed: Seed used for stable split assignment and preview selection.
@@ -114,7 +110,6 @@ def prepare_spacenet2(
     _validate_snapshot_paths(images_dir, labels_dir, output_dir)
     _validate_preparation_options(
         block_size_m,
-        guard_band_m,
         validation_fraction,
         test_fraction,
         gallery_count,
@@ -123,9 +118,7 @@ def prepare_spacenet2(
     aoi = canonical_aoi(aoi)
     pairs = find_tile_pairs(images_dir, labels_dir, aoi, image_product)
     image_crs, split_crs = resolve_snapshot_crs(pairs[0])
-    metadata, excluded_tiles = partition_tiles_by_eligibility(
-        pairs, block_size_m, guard_band_m, image_crs, split_crs
-    )
+    metadata = inspect_tiles_for_split(pairs, block_size_m, image_crs, split_crs)
 
     assignments = assign_spatial_splits(
         metadata, seed, validation_fraction, test_fraction
@@ -148,12 +141,6 @@ def prepare_spacenet2(
         "spatial_split": {
             "method": "density-stratified-projected-grid-blocks",
             "block_size_m": block_size_m,
-            "guard_band_m": guard_band_m,
-            "guard_band_action": (
-                "assign tiles by centroid (0 m guard band)"
-                if guard_band_m == 0
-                else "exclude tiles not wholly inside a spatial block's interior"
-            ),
             "fractions_apply_to": "spatial blocks rather than tile counts",
             "validation_fraction": validation_fraction,
             "test_fraction": test_fraction,
@@ -179,9 +166,7 @@ def prepare_spacenet2(
             )
             for tile in metadata
         ]
-        manifest = _build_manifest(
-            aoi, image_crs, split_crs, preparation, samples, excluded_tiles
-        )
+        manifest = _build_manifest(aoi, image_crs, split_crs, preparation, samples)
         _write_snapshot_previews(manifest, stage, gallery_count, seed)
         (stage / "manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -217,17 +202,14 @@ def _validate_snapshot_paths(
 
 def _validate_preparation_options(
     block_size_m: float,
-    guard_band_m: float,
     validation_fraction: float,
     test_fraction: float,
     gallery_count: int,
     max_tiles: int | None,
 ) -> None:
     """Validate the spatial split and output sample counts."""
-    if block_size_m <= 0 or guard_band_m < 0 or 2 * guard_band_m >= block_size_m:
-        raise SpaceNetPreparationError(
-            "Require --block-size-m > 0 and 0 <= 2 * --guard-band-m < --block-size-m"
-        )
+    if block_size_m <= 0:
+        raise SpaceNetPreparationError("Require --block-size-m > 0")
     if (
         validation_fraction <= 0
         or test_fraction <= 0
@@ -285,7 +267,6 @@ def _build_manifest(
     split_crs: CRS,
     preparation: Preparation,
     samples: list[SnapshotSample],
-    excluded_tiles: list[ExcludedTile],
 ) -> SnapshotManifest:
     """Record snapshot provenance and hash the data and preparation settings."""
     identity: SnapshotIdentity = {
@@ -295,7 +276,6 @@ def _build_manifest(
         "split_crs": split_crs.to_string(),
         "preparation": preparation,
         "samples": samples,
-        "excluded_tiles": excluded_tiles,
     }
     snapshot_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")

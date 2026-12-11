@@ -43,7 +43,7 @@ uv run --locked --extra notebooks jupyter lab
 
 ## Prepare a SpaceNet 2 snapshot
 
-`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a coordinate split map, an RGB-backed split map, and a label gallery. Spatial blocks are assigned wholly to one split; tiles intersecting the guard band are reported and omitted. Pass `--config configs/experiments/<experiment>.toml` to use its `dataset.guard_band_m`; an explicit `--guard-band-m` overrides that value. Without either, the preparation default remains 200 m.
+`canopy prepare-spacenet2` pairs 3-band SpaceNet 2 RGB GeoTIFFs with their per-tile building GeoJSON by AOI and `img` index. It reprojects polygon labels to each image CRS, rasterizes masks on the exact image transform, preserves nodata as mask value `255`, and writes a portable snapshot containing images, source labels, masks, a SHA-256 manifest, a coordinate split map, an RGB-backed split map, and a label gallery. Each tile is assigned by its centroid to a projected spatial block, and complete blocks are stratified by building density across train, validation, and test. Pass `--config configs/experiments/<experiment>.toml` to use its `dataset.block_size_m`; an explicit `--block-size-m` overrides that value (default: 1000 m).
 
 ## Real SpaceNet smoke fixture
 
@@ -78,9 +78,9 @@ uv run --locked canopy prepare-spacenet2 \
   --max-tiles 30
 ```
 
-The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, CRS mismatches, and tiles intersecting the configured guard band are never silently treated as background. Change the 5 km block size or guard band explicitly if the AOI's tiling requires it.
+The RGB product folder may instead be named `RGB-PanSharpen`; both SpaceNet naming conventions are recognized. `--max-tiles` limits the prepared snapshot after inputs are indexed, not the full archive download. If source GeoJSON omits a legacy CRS declaration, Canopy treats it as WGS 84 longitude/latitude as specified by RFC 7946. Images must share a CRS and have exactly three bands. Rasterization uses the image CRS and grid; spatial blocks use a projected metre CRS, deriving AOI-local UTM when imagery is geographic. Missing labels, ambiguous tile IDs, and CRS mismatches are never silently treated as background. Change the 1 km block size explicitly with `--block-size-m` if the AOI's tiling requires it.
 
-Inspect `manifest.json`, `previews/split-map.png`, `previews/split-map-satellite.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, the spatial split, and excluded guard-band tiles. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review both split maps and the label gallery before treating a split as suitable for model benchmarking.
+Inspect `manifest.json`, `previews/split-map.png`, `previews/split-map-satellite.png`, and `previews/label-gallery.png` in the output snapshot. The manifest contains source checksums, relative artifact paths, and the spatial split. A labelled empty GeoJSON remains a valid all-background sample; a missing GeoJSON is an error. Review both split maps and the label gallery before treating a split as suitable for model benchmarking.
 
 ## Train and evaluate the SpaceNet 2 baseline
 

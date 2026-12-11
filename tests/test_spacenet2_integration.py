@@ -98,7 +98,7 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
 
     assert manifest["crs"] == "EPSG:4326"
     assert manifest["split_crs"] == "EPSG:32631"
-    assert manifest["preparation"]["spatial_split"]["guard_band_m"] == 200.0
+    assert manifest["preparation"]["spatial_split"]["block_size_m"] == 5000.0
     assert len({sample["spatial_group"] for sample in manifest["samples"]}) == 3
 
     for sample in manifest["samples"]:
@@ -126,15 +126,15 @@ def test_real_spacenet2_smoke_subset(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("override", "expected"),
-    ((None, 0.0), (100.0, 100.0)),
+    ((None, 1000.0), (2500.0, 2500.0)),
 )
-def test_prepare_cli_uses_experiment_guard_band(
+def test_prepare_cli_uses_experiment_block_size(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     override: float | None,
     expected: float,
 ) -> None:
-    """Use dataset.guard_band_m unless the caller explicitly overrides it."""
+    """Use dataset.block_size_m unless the caller explicitly overrides it."""
     config_path = (
         Path(__file__).parents[1]
         / "configs"
@@ -164,8 +164,7 @@ def test_prepare_cli_uses_experiment_guard_band(
         aoi="AOI_3_Paris",
         image_product="PS-RGB",
         source_split="train",
-        block_size_m=5000.0,
-        guard_band_m=override,
+        block_size_m=override,
         validation_fraction=0.15,
         test_fraction=0.15,
         seed=42,
@@ -175,4 +174,4 @@ def test_prepare_cli_uses_experiment_guard_band(
     )
 
     assert cli._prepare_spacenet2(args) == 0
-    assert captured["guard_band_m"] == expected
+    assert captured["block_size_m"] == expected

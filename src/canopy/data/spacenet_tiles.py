@@ -46,7 +46,6 @@ class TileMetadata:
         bounds_m: Source image bounds transformed to the split CRS.
         cell: Integer grid coordinates of the assigned spatial block.
         cell_bounds: Spatial block bounds in the split CRS.
-        eligible: Whether the whole image lies inside the block's guard-band interior.
     """
 
     source: TileSource
@@ -58,7 +57,6 @@ class TileMetadata:
     bounds_m: tuple[float, float, float, float]
     cell: tuple[int, int]
     cell_bounds: tuple[float, float, float, float]
-    eligible: bool
 
 
 class SpaceNetPreparationError(ValueError):

@@ -60,16 +60,13 @@ def _render_split_map(
     colors = {"train": "#2d8a57", "validation": "#e2a72e", "test": "#bb4b4b"}
     fig, axis = plt.subplots(figsize=(10, 8))
     block_size = manifest["preparation"]["spatial_split"]["block_size_m"]
-    guard_band = manifest["preparation"]["spatial_split"]["guard_band_m"]
     cells = {
         sample["spatial_group"]: (sample["cell_bounds_m"], sample["split"])
         for sample in manifest["samples"]
     }
-    for tile in manifest["excluded_tiles"]:
-        cells.setdefault(tile["spatial_group"], (tile["cell_bounds_m"], None))
     for cell_bounds, split in cells.values():
         left, bottom, right, top = cell_bounds
-        cell_color = colors[split] if split is not None else "#888888"
+        cell_color = colors[split]
         axis.add_patch(
             plt.Rectangle(
                 (left, bottom),
@@ -80,18 +77,6 @@ def _render_split_map(
                 alpha=0.12,
                 linestyle="--",
                 linewidth=0.8,
-                zorder=0,
-            )
-        )
-        axis.add_patch(
-            plt.Rectangle(
-                (left + guard_band, bottom + guard_band),
-                block_size - 2 * guard_band,
-                block_size - 2 * guard_band,
-                fill=False,
-                edgecolor="#777777",
-                linestyle=":",
-                linewidth=0.6,
                 zorder=0,
             )
         )
@@ -123,35 +108,10 @@ def _render_split_map(
                 zorder=2,
             )
         )
-    for tile in manifest["excluded_tiles"]:
-        left, bottom, right, top = tile["bounds_m"]
-        axis.add_patch(
-            plt.Rectangle(
-                (left, bottom),
-                right - left,
-                top - bottom,
-                facecolor="none",
-                edgecolor="#555555",
-                hatch="///",
-                linewidth=0.8,
-                zorder=3,
-            )
-        )
     handles = [
         plt.Rectangle((0, 0), 1, 1, color=colors[split], label=split)
         for split in ("train", "validation", "test")
     ]
-    handles.append(
-        plt.Rectangle(
-            (0, 0),
-            1,
-            1,
-            facecolor="white",
-            edgecolor="#555555",
-            hatch="///",
-            label="excluded · guard band",
-        )
-    )
     axis.legend(handles=handles)
     axis.set_aspect("equal", adjustable="box")
     axis.set_xlabel(f"Easting ({manifest['split_crs']})")

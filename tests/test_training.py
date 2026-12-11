@@ -19,7 +19,7 @@ from canopy.models.unet import UNet
 from canopy.training import engine
 from canopy.training.config import (
     load_experiment_config,
-    validate_guard_band_matches_manifest,
+    validate_spatial_split_matches_manifest,
 )
 from canopy.training.losses import masked_binary_cross_entropy_sum
 
@@ -47,10 +47,18 @@ def _prepare_smoke_snapshot(tmp_path: Path) -> Path:
     assert executable is not None, (
         "Install Canopy before running the training smoke test"
     )
+    config_path = (
+        Path(__file__).parents[1]
+        / "configs"
+        / "experiments"
+        / "spacenet2-unet-smoke.toml"
+    )
     subprocess.run(
         [
             executable,
             "prepare-spacenet2",
+            "--config",
+            str(config_path),
             "--images-dir",
             str(source_root / "PS-RGB"),
             "--labels-dir",
@@ -355,18 +363,18 @@ def test_config_loader_normalizes_numbers_and_rejects_numeric_strings(
         load_experiment_config(string_path)
 
 
-def test_guard_band_config_must_match_prepared_snapshot(tmp_path: Path) -> None:
+def test_block_size_config_must_match_prepared_snapshot(tmp_path: Path) -> None:
     """Prevent training/evaluation configs from silently mislabeling splits."""
     config_dir = Path(__file__).parents[1] / "configs" / "experiments"
     config = load_experiment_config(config_dir / "spacenet2-unet-pilot-128.toml")
     manifest_path = tmp_path / "manifest.json"
     manifest_path.write_text(
-        json.dumps({"preparation": {"spatial_split": {"guard_band_m": 200.0}}}),
+        json.dumps({"preparation": {"spatial_split": {"block_size_m": 5000.0}}}),
         encoding="utf-8",
     )
 
     with pytest.raises(ValueError, match="differs from snapshot manifest"):
-        validate_guard_band_matches_manifest(config, manifest_path)
+        validate_spatial_split_matches_manifest(config, manifest_path)
 
 
 def test_empty_foreground_metrics_are_defined() -> None:

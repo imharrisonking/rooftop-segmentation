@@ -1,4 +1,4 @@
-"""Unit coverage for centroid guard-band handling and density-stratified splits."""
+"""Unit coverage for centroid block assignment and density-stratified splits."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from rasterio.transform import from_origin
 
 from canopy.data.spacenet_splits import (
     assign_spatial_splits,
-    partition_tiles_by_eligibility,
+    inspect_tiles_for_split,
 )
 from canopy.data.spacenet_tiles import TileMetadata, TileSource
 
@@ -53,10 +53,8 @@ def _write_metric_tile(path: Path, *, left_m: float, top_m: float) -> None:
         dataset.write(np.ones((3, 10, 10), dtype=np.uint8))
 
 
-def test_zero_guard_band_assigns_seam_crossing_tiles_by_centroid(
-    tmp_path: Path,
-) -> None:
-    """Keep tiles straddling a grid line at guard_band_m=0; exclude them at >0."""
+def test_seam_crossing_tile_is_assigned_by_centroid(tmp_path: Path) -> None:
+    """Assign tiles straddling a grid line to the block containing their centroid."""
     # Grid line at x = 1000 m. Tile spans [950, 1150], so its centroid is 1050 m
     # (block x=1) while its left edge crosses into block x=0.
     image_path = tmp_path / "tile.tif"
@@ -66,18 +64,12 @@ def test_zero_guard_band_assigns_seam_crossing_tiles_by_centroid(
     pair = TileSource("AOI_3_Paris_img1", image_path, label_path)
     crs = CRS.from_epsg(32631)
 
-    eligible_zero, excluded_zero = partition_tiles_by_eligibility(
-        [pair], block_size_m=1000.0, guard_band_m=0.0, image_crs=crs, split_crs=crs
-    )
-    eligible_guarded, excluded_guarded = partition_tiles_by_eligibility(
-        [pair], block_size_m=1000.0, guard_band_m=10.0, image_crs=crs, split_crs=crs
+    tiles = inspect_tiles_for_split(
+        [pair], block_size_m=1000.0, image_crs=crs, split_crs=crs
     )
 
-    assert len(eligible_zero) == 1
-    assert eligible_zero[0].cell == (1, 0)
-    assert excluded_zero == []
-    assert eligible_guarded == []
-    assert len(excluded_guarded) == 1
+    assert len(tiles) == 1
+    assert tiles[0].cell == (1, 0)
 
 
 def test_density_stratified_splits_balance_sparse_and_dense_blocks(
@@ -108,7 +100,6 @@ def test_density_stratified_splits_balance_sparse_and_dense_blocks(
                 bounds_m=(left, 0.0, left + 200.0, 200.0),
                 cell=cell,
                 cell_bounds=(left, 0.0, left + 1000.0, 1000.0),
-                eligible=True,
             )
         )
 

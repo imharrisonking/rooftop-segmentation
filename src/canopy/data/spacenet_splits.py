@@ -12,7 +12,7 @@ import rasterio
 from rasterio.crs import CRS
 from rasterio.warp import transform_bounds
 
-from canopy.data.spacenet_manifest import ExcludedTile, SplitName
+from canopy.data.spacenet_manifest import SplitName
 from canopy.data.spacenet_tiles import (
     SpaceNetPreparationError,
     TileMetadata,
@@ -29,45 +29,26 @@ def resolve_snapshot_crs(source: TileSource) -> tuple[CRS, CRS]:
         return source_crs, _derive_metric_crs(source_crs, image.bounds)
 
 
-def partition_tiles_by_eligibility(
+def inspect_tiles_for_split(
     pairs: Sequence[TileSource],
     block_size_m: float,
-    guard_band_m: float,
     image_crs: CRS,
     split_crs: CRS,
-) -> tuple[list[TileMetadata], list[ExcludedTile]]:
-    """Separate eligible tiles from those outside their spatial block interior."""
-    metadata: list[TileMetadata] = []
-    excluded_tiles: list[ExcludedTile] = []
-    for source in pairs:
-        tile = _inspect_tile_for_split(
-            source, block_size_m, guard_band_m, image_crs, split_crs
-        )
-        if not tile.eligible:
-            excluded_tiles.append(
-                {
-                    "tile_id": source.tile_id,
-                    "reason": "spatial_guard_band",
-                    "source_image": source.image_path.name,
-                    "source_labels": source.label_path.name,
-                    "spatial_group": f"x{tile.cell[0]}_y{tile.cell[1]}",
-                    "cell_bounds_m": list(tile.cell_bounds),
-                    "bounds_m": list(tile.bounds_m),
-                }
-            )
-            continue
-        metadata.append(tile)
-    return metadata, excluded_tiles
+) -> list[TileMetadata]:
+    """Validate RGB imagery and assign each tile to its centroid spatial block."""
+    return [
+        _inspect_tile_for_split(source, block_size_m, image_crs, split_crs)
+        for source in pairs
+    ]
 
 
 def _inspect_tile_for_split(
     source: TileSource,
     block_size_m: float,
-    guard_band_m: float,
     expected_crs: CRS,
     split_crs: CRS,
 ) -> TileMetadata:
-    """Validate the RGB image and determine its spatial block eligibility."""
+    """Validate the RGB image and determine its centroid spatial block."""
     with rasterio.open(source.image_path) as image:
         if image.count != 3:
             raise SpaceNetPreparationError(
@@ -94,19 +75,6 @@ def _inspect_tile_for_split(
         cell_top = cell_bottom + block_size_m
         cell_bounds = (cell_left, cell_bottom, cell_right, cell_top)
 
-        # With a positive guard band, tiles near a block edge are omitted so
-        # crops cannot straddle split boundaries. With guard_band_m == 0, every
-        # tile is assigned to the block containing its centroid instead of
-        # dropping tiles that straddle a grid line.
-        if guard_band_m == 0:
-            eligible = True
-        else:
-            eligible = (
-                left_m >= cell_left + guard_band_m
-                and bottom_m >= cell_bottom + guard_band_m
-                and right_m <= cell_right - guard_band_m
-                and top_m <= cell_top - guard_band_m
-            )
         return TileMetadata(
             source=source,
             crs=source_crs,
@@ -117,7 +85,6 @@ def _inspect_tile_for_split(
             bounds_m=metric_bounds,
             cell=(cell_x, cell_y),
             cell_bounds=cell_bounds,
-            eligible=eligible,
         )
 
 
@@ -190,10 +157,9 @@ def assign_spatial_splits(
     cells = sorted(tiles_by_cell)
     if len(cells) < 3:
         raise SpaceNetPreparationError(
-            "At least three eligible spatial blocks are required for non-empty "
+            "At least three spatial blocks are required for non-empty "
             "train/validation/test splits; found "
-            f"{len(cells)}. Use a broader subset, adjust --block-size-m, or "
-            "reduce --guard-band-m."
+            f"{len(cells)}. Use a broader subset or adjust --block-size-m."
         )
 
     cell_density = {
