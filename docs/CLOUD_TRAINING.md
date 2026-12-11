@@ -148,4 +148,4 @@ Add a `cloud-run-notes.md` file to the run directory with the provider, Modal GP
 - [x] Best validation weights (`best_model.pt`) are distinct from the resume checkpoint (`latest_checkpoint.pt`).
 - [x] Validation (IoU 0.5099) and post-selection test (IoU 0.4744) metrics and balanced galleries are saved and traceable.
 - [x] Modal Volume outputs persist, are readable back, and match the recorded run.
-- [ ] PR comments show the important graphs/results with context; model-quality conclusions are not drawn from the tiny smoke fixture.
+- [x] [PR #23 review figures](https://github.com/imharrisonking/canopy/pull/23#issuecomment-7628932310) show the full-AOI split, training curves and validation examples with checkpoint and snapshot context.
