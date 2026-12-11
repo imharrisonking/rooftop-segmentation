@@ -23,6 +23,7 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 
 - [Notebook README](../notebooks/README.md): human orientation for interactive work and the archived Limehouse experiment.
 - [Notebook AGENTS.md](../notebooks/AGENTS.md): working rules specific to that directory.
+- [Experiments README](../configs/experiments/README.md): how to create and validate experiment TOML files.
 - [Scripts README](../scripts/README.md): orientation for thin provider-specific launch adapters.
 - [Root README](../README.md) and [root AGENTS.md](../AGENTS.md): runnable commands and repository-wide conventions.
 

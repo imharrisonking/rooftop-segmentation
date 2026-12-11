@@ -22,8 +22,10 @@ uv build
 
 The Python distribution is `canopy-geo` because `canopy` is already taken on PyPI. In Python, use `import canopy`.
 
-- `src/canopy/`: reusable data preparation, training, evaluation and visualisation code as those features are implemented.
-- `tests/`: package smoke test and real SpaceNet integration test. CI downloads a checksum-pinned 10 MB tile subset; no GPU or full dataset is required.
+- `src/canopy/`: reusable data preparation, training, evaluation and visualisation code.
+- `configs/experiments/`: versioned experiment TOML files; see [`configs/experiments/README.md`](configs/experiments/README.md) for how to create new ones.
+- `scripts/`: thin cloud launch adapters; see [`scripts/README.md`](scripts/README.md).
+- `tests/`: package smoke test, unit tests, and real SpaceNet integration tests. CI uses the committed 10 MB fixture; no GPU or full dataset is required.
 - `notebooks/`: interactive development notebooks that import the same package code as the CLI. The original experiment is in `notebooks/legacy/`.
 
 Enable the repository's pre-commit hook once per clone:
@@ -90,9 +92,9 @@ Install the optional training dependency once:
 uv sync --locked --extra training
 ```
 
-The checked-in `configs/experiments/spacenet2-unet-baseline.toml` defines the initial four-level binary U-Net experiment. It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
+The checked-in [`configs/experiments/spacenet2-unet-baseline.toml`](configs/experiments/spacenet2-unet-baseline.toml) defines the four-level binary U-Net baseline (see [`configs/experiments/README.md`](configs/experiments/README.md) for creating new configs). It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
 
-For a budget-bounded diagnostic before the full baseline, `spacenet2-unet-pilot-256.toml` keeps the baseline model and batch size but runs ten epochs on a spatially stratified 256-tile snapshot. CUDA runs log peak allocated and reserved memory. This gives a somewhat stronger learning/validation signal than the completed 128-tile pilot, but is still not a benchmark. The label and prediction galleries default to 12 tiles; pass `--gallery-count` to change the number. The prepared snapshot also includes `previews/split-map-satellite.png` to review geographic splits over the RGB imagery.
+### Local CPU smoke check
 
 For a one-epoch CPU workflow check on the bundled four-tile fixture, prepare the snapshot as above, then run:
 
@@ -103,7 +105,7 @@ uv run --locked --extra training canopy train \
   --device cpu
 ```
 
-This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The four tiles contain only one training sample and two validation samples. The command prints a unique run directory named `<UTC-timestamp>-<experiment>` under `runs/`; the snapshot ID is recorded in its metadata. It contains the best model, resume checkpoint, JSONL history and training-curve PNG. Evaluate the selected model separately:
+This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The command prints a unique run directory named `<UTC-timestamp>-<experiment>` under `runs/`, containing `best_model.pt`, `latest_checkpoint.pt`, `history.jsonl`, and `training-curves.png`. Evaluate the selected model separately:
 
 ```sh
 uv run --locked --extra training canopy evaluate \
@@ -113,51 +115,75 @@ uv run --locked --extra training canopy evaluate \
   --split validation
 ```
 
-Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over observed pixels, plus a 12-tile prediction gallery by default with tile IDs and error overlays. Set `--gallery-count` higher or lower in the local CLI or Modal action. A metric denominator of zero scores 1.0; nodata pixels are excluded. Use validation to select the model and threshold. Evaluate `--split test` only after that selection is frozen.
+Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over all observed pixels in the split, plus a prediction gallery with tile IDs and error overlays (default: a deterministic seeded mix of up to 12 foreground tiles and 4 empty controls). Pass `--gallery-count` or `--gallery-seed` to adjust the gallery without changing full-split metrics. Use validation to select the model and threshold; evaluate `--split test` only once after selection is frozen.
 
-For the first full-GPU run, use the thin Modal adapter. It calls Canopy's training/evaluation functions; it does not duplicate model or training code. Modal is a project dependency; install the training extra and authenticate the Modal CLI to the workspace you intend to use, then create a persistent Volume and upload the prepared snapshot:
+### Modal account and CLI setup
+
+Cloud GPU runs use [Modal](https://modal.com/) through the thin [`scripts/modal_training.py`](scripts/modal_training.py) adapter (which calls the same Canopy training and evaluation functions as the local CLI). See the [cloud training plan](docs/CLOUD_TRAINING.md) for pricing, spend guardrails, and the EC2 alternative.
+
+1. Create a Modal account, confirm your workspace, and set a monthly usage/spend limit in the Modal dashboard.
+2. Install the training extra and authenticate the Modal CLI:
 
 ```sh
 uv sync --locked --extra training
+uv run --locked modal setup
+```
+
+3. Create the persistent version-2 Modal Volume once and upload a prepared snapshot:
+
+```sh
 uv run --locked modal volume create canopy-spacenet --version=2
 uv run --locked modal volume put \
   canopy-spacenet \
-  data/spacenet/prepared/paris-train-v1 \
-  /datasets/paris-train-v1
+  data/spacenet/prepared/paris-full-1km \
+  /datasets/paris-full-1km
 ```
 
-Run the baseline config on a Modal A10 GPU:
+### Run training on Modal
+
+Commit your changes first (the adapter requires a clean Git checkout so the exact revision is recorded). Launch training on a Modal A10 GPU—add `--detach` so the run continues even if your terminal disconnects:
 
 ```sh
-uv run --locked --extra training modal run \
+uv run --locked --extra training modal run --detach \
   scripts/modal_training.py \
   --action train \
-  --manifest datasets/paris-train-v1/manifest.json \
-  --config spacenet2-unet-baseline.toml
+  --manifest datasets/paris-full-1km/manifest.json \
+  --config spacenet2-unet-baseline.toml \
+  --run-id modal-paris-full-1km-baseline
 ```
 
-The `modal run` terminal stream (and that invocation's logs in Modal) shows the INFO progress traces. On success, the train command prints `Run directory in Modal Volume: runs/<run-id>/<run-folder>`. Training outputs are stored in the `canopy-spacenet` Volume, not in the local checkout. List the smoke run's folder and run validation evaluation using the exact path printed above:
+Monitor a detached run or inspect completed logs and spend:
 
 ```sh
-uv run --locked modal volume ls canopy-spacenet runs/modal-smoke-1
+uv run --locked modal app list
+uv run --locked modal app logs <APP_ID> -f
+uv run --locked modal billing summary
+```
+
+### Evaluate and inspect results
+
+List the saved run folder in the Volume and run **validation** evaluation first:
+
+```sh
+uv run --locked modal volume ls canopy-spacenet runs/modal-paris-full-1km-baseline
 
 uv run --locked --extra training modal run \
   scripts/modal_training.py \
   --action evaluate \
-  --manifest datasets/paris-smoke/manifest.json \
-  --run-path runs/modal-smoke-1/PASTE-RUN-FOLDER-NAME \
+  --manifest datasets/paris-full-1km/manifest.json \
+  --run-path runs/modal-paris-full-1km-baseline/<RUN-FOLDER> \
   --split validation
 ```
 
-On success, evaluation prints `Evaluation report in Modal Volume: ...` and writes `evaluation/validation/metrics.json` and `prediction-gallery.png` under that run folder. Download the run artifacts, including training curves and evaluation outputs, with:
+Pass `--gallery-seed <N>` to sample a different set of 12 foreground + 4 empty tiles for visual inspection without retraining. Download the run artifacts locally (into the gitignored `runs/` directory) to inspect `run.json`, `history.jsonl`, `training-curves.png`, `evaluation/validation/metrics.json`, and `evaluation/validation/prediction-gallery.png`:
 
 ```sh
 uv run --locked modal volume get canopy-spacenet \
-  runs/modal-smoke-1 \
-  ./modal-smoke-1-results
+  runs/modal-paris-full-1km-baseline/<RUN-FOLDER> \
+  runs/modal-paris-full-1km-results
 ```
 
-The run folder contains `run.json`, `history.jsonl`, `best_model.json`, `best_model.pt`, and `latest_checkpoint.pt`, among other config and plot files. `best_model.pt` is the selected weights-only model; `latest_checkpoint.pt` also contains optimizer and RNG state for resuming training. Change `--split validation` to `--split test` only after model selection. Do not commit generated run artifacts. The full run and persistent Volume incur usage charges; see the [cloud training plan](docs/CLOUD_TRAINING.md) for the estimate, volume setup, and EC2 alternative.
+`best_model.pt` stores the best validation weights; `latest_checkpoint.pt` stores optimizer and RNG state for resuming. Only run `--split test` once after model and threshold selection are frozen. Do not commit downloaded run artifacts.
 
 ## Releases
 
