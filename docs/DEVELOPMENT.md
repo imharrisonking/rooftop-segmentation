@@ -9,6 +9,10 @@ Use the [root README](../README.md) to get running, the [project map](CONTENTS.m
 - Keep published outputs traceable: a result should identify its data split, settings, and the run or checkpoint that produced it. Keep large generated files and downloaded datasets outside Git.
 - Follow the branch, commit, and release conventions in [AGENTS.md](../AGENTS.md). Release PRs record version changes; an issue records the reasoning behind the work.
 
+## Worktree lifecycle
+
+Create linked worktrees under the root checkout's ignored `.worktrees/` directory, following the [worktree conventions in `AGENTS.md`](../AGENTS.md). After the PR for a worktree has merged, check its Git status and preserve or move any ignored local datasets, checkpoints, or run outputs that are still needed **before** removing the checkout with `git worktree remove <path>`; removal deletes those local files with the worktree. Then remove the merged local branch if it remains, unless it is the active branch or is needed elsewhere. Never use broad cleanup commands to remove worktrees or their data.
+
 ## Keep the map useful
 
 Update the relevant manual page alongside the code when you change what a term means, what a stage promises, or how to judge the output. For example, adding a new mask class changes the footprint page; altering how tiles are held out changes the testing page. A helper rename that changes none of those things usually needs no manual edit.
