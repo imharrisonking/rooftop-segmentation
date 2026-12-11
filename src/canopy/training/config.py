@@ -23,12 +23,13 @@ class ModelSettings(TypedDict):
 
 
 class DatasetSettings(TypedDict):
-    """Training data loading and optional snapshot guard-band requirement."""
+    """Training data loading and optional spatial-split requirements."""
 
     image_scale: float
     batch_size: int
     num_workers: int
     augment: NotRequired[bool]
+    block_size_m: NotRequired[float]
     guard_band_m: NotRequired[float]
 
 
@@ -114,6 +115,10 @@ def _normalize_experiment_config(raw_config: object) -> ExperimentConfig:
     )
     if "augment" in dataset and not isinstance(dataset["augment"], bool):
         raise TypeError("dataset.augment must be a boolean")
+    if "block_size_m" in dataset:
+        dataset["block_size_m"] = _require_float(
+            dataset["block_size_m"], "dataset.block_size_m"
+        )
     if "guard_band_m" in dataset:
         dataset["guard_band_m"] = _require_float(
             dataset["guard_band_m"], "dataset.guard_band_m"
@@ -210,6 +215,8 @@ def validate_experiment_config(config: ExperimentConfig) -> None:
         raise ValueError("model.architecture must be 'unet'")
     if dataset["image_scale"] <= 0:
         raise ValueError("dataset.image_scale must be positive")
+    if "block_size_m" in dataset and dataset["block_size_m"] <= 0:
+        raise ValueError("dataset.block_size_m must be positive")
     if dataset.get("guard_band_m", 0.0) < 0:
         raise ValueError("dataset.guard_band_m must be non-negative")
     if dataset["batch_size"] < 1:
@@ -238,30 +245,45 @@ def validate_experiment_config(config: ExperimentConfig) -> None:
 def validate_guard_band_matches_manifest(
     config: ExperimentConfig, manifest_path: Path
 ) -> None:
-    """Ensure a configured preparation guard matches the selected snapshot.
+    """Ensure configured spatial-split settings match the selected snapshot.
 
     Args:
         config: Validated experiment configuration.
         manifest_path: Prepared snapshot manifest used for the run.
 
     Raises:
-        ValueError: If the config and manifest use different guard distances,
-            or if the manifest does not record its guard distance.
+        ValueError: If the config and manifest use different guard distances
+            or block sizes, or if the manifest does not record them.
         OSError: If the manifest cannot be read.
     """
-    expected = config["dataset"].get("guard_band_m")
-    if expected is None:
+    expected_guard = config["dataset"].get("guard_band_m")
+    expected_block = config["dataset"].get("block_size_m")
+    if expected_guard is None and expected_block is None:
         return
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    try:
-        actual = manifest["preparation"]["spatial_split"]["guard_band_m"]
-    except (KeyError, TypeError) as error:
-        raise ValueError(
-            "Snapshot manifest is missing spatial_split.guard_band_m"
-        ) from error
-    if float(actual) != float(expected):
-        raise ValueError(
-            "Experiment config guard_band_m="
-            f"{float(expected):g} differs from snapshot manifest guard_band_m="
-            f"{float(actual):g}"
-        )
+    if expected_guard is not None:
+        try:
+            actual_guard = manifest["preparation"]["spatial_split"]["guard_band_m"]
+        except (KeyError, TypeError) as error:
+            raise ValueError(
+                "Snapshot manifest is missing spatial_split.guard_band_m"
+            ) from error
+        if float(actual_guard) != float(expected_guard):
+            raise ValueError(
+                "Experiment config guard_band_m="
+                f"{float(expected_guard):g} differs from snapshot manifest "
+                f"guard_band_m={float(actual_guard):g}"
+            )
+    if expected_block is not None:
+        try:
+            actual_block = manifest["preparation"]["spatial_split"]["block_size_m"]
+        except (KeyError, TypeError) as error:
+            raise ValueError(
+                "Snapshot manifest is missing spatial_split.block_size_m"
+            ) from error
+        if float(actual_block) != float(expected_block):
+            raise ValueError(
+                "Experiment config block_size_m="
+                f"{float(expected_block):g} differs from snapshot manifest "
+                f"block_size_m={float(actual_block):g}"
+            )

@@ -10,6 +10,7 @@ base_channels = 16
 
 [dataset]
 image_scale = 2047.0
+block_size_m = 1000.0
 guard_band_m = 0.0
 batch_size = 2
 num_workers = 0

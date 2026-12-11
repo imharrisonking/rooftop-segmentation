@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from collections.abc import Sequence
+from pathlib import Path
 
 import rasterio
 from rasterio.crs import CRS
@@ -92,14 +94,19 @@ def _inspect_tile_for_split(
         cell_top = cell_bottom + block_size_m
         cell_bounds = (cell_left, cell_bottom, cell_right, cell_top)
 
-        # Tiles near a spatial-block edge are omitted, preventing a tile or a
-        # nearby crop from appearing on both sides of a train/validation/test split.
-        interior = (
-            left_m >= cell_left + guard_band_m
-            and bottom_m >= cell_bottom + guard_band_m
-            and right_m <= cell_right - guard_band_m
-            and top_m <= cell_top - guard_band_m
-        )
+        # With a positive guard band, tiles near a block edge are omitted so
+        # crops cannot straddle split boundaries. With guard_band_m == 0, every
+        # tile is assigned to the block containing its centroid instead of
+        # dropping tiles that straddle a grid line.
+        if guard_band_m == 0:
+            eligible = True
+        else:
+            eligible = (
+                left_m >= cell_left + guard_band_m
+                and bottom_m >= cell_bottom + guard_band_m
+                and right_m <= cell_right - guard_band_m
+                and top_m <= cell_top - guard_band_m
+            )
         return TileMetadata(
             source=source,
             crs=source_crs,
@@ -110,8 +117,45 @@ def _inspect_tile_for_split(
             bounds_m=metric_bounds,
             cell=(cell_x, cell_y),
             cell_bounds=cell_bounds,
-            eligible=interior,
+            eligible=eligible,
         )
+
+
+def _count_tile_annotations(label_path: Path) -> int:
+    """Count non-empty building features in a tile's GeoJSON file."""
+    try:
+        collection = json.loads(label_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SpaceNetPreparationError(
+            f"Cannot read GeoJSON {label_path}: {error}"
+        ) from error
+    if not isinstance(collection, dict):
+        return 0
+    kind = collection.get("type")
+    if kind == "FeatureCollection":
+        features = collection.get("features", [])
+        if not isinstance(features, list):
+            return 0
+        return sum(
+            isinstance(feature, dict) and feature.get("geometry") is not None
+            for feature in features
+        )
+    if kind == "Feature":
+        return int(collection.get("geometry") is not None)
+    return 0
+
+
+def _cell_hash(seed: int, cell: tuple[int, int]) -> str:
+    """Return a stable, Python-version-independent hash for one spatial block."""
+    return hashlib.sha256(f"{seed}:{cell[0]}:{cell[1]}".encode()).hexdigest()
+
+
+def _distribute_across_strata(total: int, strata_count: int) -> list[int]:
+    """Spread an integer count evenly across ordered strata."""
+    return [
+        round((index + 1) * total / strata_count) - round(index * total / strata_count)
+        for index in range(strata_count)
+    ]
 
 
 def assign_spatial_splits(
@@ -120,11 +164,13 @@ def assign_spatial_splits(
     validation_fraction: float,
     test_fraction: float,
 ) -> dict[tuple[int, int], SplitName]:
-    """Assign complete spatial blocks to train, validation, and test splits.
+    """Assign complete spatial blocks to splits, stratified by building density.
 
-    Hash the seed and block coordinates to produce a reproducible assignment
-    without depending on process-global random state. Fractions apply to block
-    counts, not tile counts, and each split is kept non-empty.
+    Order spatial blocks by mean building annotations per tile (with a stable
+    seed-based tie-breaker), partition them into contiguous density strata, and
+    assign blocks within each stratum using deterministic hash ordering. This
+    keeps whole neighborhoods together while giving train, validation, and test
+    a representative mix of sparse and dense areas.
 
     Args:
         metadata: Eligible tile metadata containing distinct spatial blocks.
@@ -138,37 +184,56 @@ def assign_spatial_splits(
     Raises:
         SpaceNetPreparationError: If fewer than three eligible blocks exist.
     """
-    cells = sorted({tile.cell for tile in metadata})
+    tiles_by_cell: dict[tuple[int, int], list[TileMetadata]] = {}
+    for tile in metadata:
+        tiles_by_cell.setdefault(tile.cell, []).append(tile)
+    cells = sorted(tiles_by_cell)
     if len(cells) < 3:
         raise SpaceNetPreparationError(
             "At least three eligible spatial blocks are required for non-empty "
             "train/validation/test splits; found "
-            f"{len(cells)}. Use a broader subset, increase --block-size-m, or "
+            f"{len(cells)}. Use a broader subset, adjust --block-size-m, or "
             "reduce --guard-band-m."
         )
 
-    # Hash ordering is stable across Python versions and makes the held-out
-    # cells reproducible without relying on process-global random state.
-    cells.sort(
-        key=lambda cell: hashlib.sha256(
-            f"{seed}:{cell[0]}:{cell[1]}".encode()
-        ).hexdigest()
-    )
+    cell_density = {
+        cell: (
+            sum(_count_tile_annotations(tile.source.label_path) for tile in cell_tiles)
+            / len(cell_tiles)
+        )
+        for cell, cell_tiles in tiles_by_cell.items()
+    }
+    cells.sort(key=lambda cell: (cell_density[cell], _cell_hash(seed, cell)))
+
     test_count = max(1, round(len(cells) * test_fraction))
     validation_count = max(1, round(len(cells) * validation_fraction))
     if test_count + validation_count >= len(cells):
         test_count = 1
         validation_count = 1
-    train_count = len(cells) - test_count - validation_count
+
+    strata_count = max(1, min(len(cells) // 3, validation_count, test_count))
+    stratum_sizes = _distribute_across_strata(len(cells), strata_count)
+    stratum_validation = _distribute_across_strata(validation_count, strata_count)
+    stratum_test = _distribute_across_strata(test_count, strata_count)
 
     assignment: dict[tuple[int, int], SplitName] = {}
-    for index, cell in enumerate(cells):
-        if index < train_count:
-            assignment[cell] = "train"
-        elif index < train_count + validation_count:
-            assignment[cell] = "validation"
-        else:
-            assignment[cell] = "test"
+    cursor = 0
+    for size, val_quota, test_quota in zip(
+        stratum_sizes, stratum_validation, stratum_test, strict=True
+    ):
+        stratum = sorted(
+            cells[cursor : cursor + size],
+            key=lambda cell: _cell_hash(seed, cell),
+        )
+        cursor += size
+        train_quota = size - val_quota - test_quota
+        for index, cell in enumerate(stratum):
+            if index < train_quota:
+                assignment[cell] = "train"
+            elif index < train_quota + val_quota:
+                assignment[cell] = "validation"
+            else:
+                assignment[cell] = "test"
     return assignment
 
 

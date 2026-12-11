@@ -155,13 +155,18 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
         The process status code: zero on success and two on preparation failure.
     """
     try:
+        block_size_m = args.block_size_m
         guard_band_m = args.guard_band_m
         if args.config is not None:
             from canopy.training.config import load_experiment_config
 
             config = load_experiment_config(args.config)
+            if block_size_m is None:
+                block_size_m = config["dataset"].get("block_size_m")
             if guard_band_m is None:
                 guard_band_m = config["dataset"].get("guard_band_m")
+        if block_size_m is None:
+            block_size_m = DEFAULT_BLOCK_SIZE_M
         if guard_band_m is None:
             guard_band_m = DEFAULT_GUARD_BAND_M
         manifest = prepare_spacenet2(
@@ -171,7 +176,7 @@ def _prepare_spacenet2(args: argparse.Namespace) -> int:
             aoi=args.aoi,
             image_product=args.image_product,
             source_split=args.source_split,
-            block_size_m=args.block_size_m,
+            block_size_m=float(block_size_m),
             guard_band_m=float(guard_band_m),
             validation_fraction=args.validation_fraction,
             test_fraction=args.test_fraction,
@@ -220,14 +225,24 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument(
         "--config",
         type=Path,
-        help="experiment TOML; reads dataset.guard_band_m unless explicitly overridden",
+        help=(
+            "experiment TOML; reads dataset.block_size_m and dataset.guard_band_m "
+            "unless explicitly overridden"
+        ),
     )
     prepare.add_argument("--aoi", required=True, help="e.g. AOI_3_Paris")
     prepare.add_argument("--image-product", default=DEFAULT_IMAGE_PRODUCT)
     prepare.add_argument(
         "--source-split", default=DEFAULT_SOURCE_SPLIT, choices=("train", "test")
     )
-    prepare.add_argument("--block-size-m", type=float, default=DEFAULT_BLOCK_SIZE_M)
+    prepare.add_argument(
+        "--block-size-m",
+        type=float,
+        help=(
+            f"override dataset.block_size_m from --config "
+            f"(default: {DEFAULT_BLOCK_SIZE_M:g} m)"
+        ),
+    )
     prepare.add_argument(
         "--guard-band-m",
         type=float,

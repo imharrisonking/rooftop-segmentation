@@ -146,10 +146,14 @@ def prepare_spacenet2(
         else "all-eligible-tiles",
         "label_crs_default": "EPSG:4326 per RFC 7946 when the GeoJSON has no legacy crs member",
         "spatial_split": {
-            "method": "projected-grid-blocks-with-guard-band",
+            "method": "density-stratified-projected-grid-blocks",
             "block_size_m": block_size_m,
             "guard_band_m": guard_band_m,
-            "guard_band_action": "exclude tiles not wholly inside a spatial block's interior",
+            "guard_band_action": (
+                "assign tiles by centroid (0 m guard band)"
+                if guard_band_m == 0
+                else "exclude tiles not wholly inside a spatial block's interior"
+            ),
             "fractions_apply_to": "spatial blocks rather than tile counts",
             "validation_fraction": validation_fraction,
             "test_fraction": test_fraction,
