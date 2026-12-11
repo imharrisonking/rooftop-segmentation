@@ -56,29 +56,29 @@ Provenance: `AOI_3_Paris`, PS-RGB, 650 × 650 inputs, snapshot `a8145f16dfbe754a
 
 ![Paris baseline training loss and validation foreground metrics](images/paris-1km-training-curves.png)
 
-Source: `runs/modal-paris-full-1km-results/training-curves.png`, same run and snapshot above. Training loss trends downward, but validation scores fluctuate substantially. Epoch 28, not the last epoch, supplies the selected weights. This graph alone does not establish whether the instability comes from optimization, normalization, or geographic variation; diagnose before changing the model. Train/validation loss differences also reflect different data and training augmentation, not just overfitting.
+Rendered from the saved `history.jsonl` for the run and snapshot above. Training loss trends downward, but validation scores fluctuate substantially. Epoch 28, not the last epoch, supplies the selected weights. This graph alone does not establish whether the instability comes from optimization, normalization, or geographic variation; diagnose before changing the model. Train/validation loss differences also reflect different data and training augmentation, not just overfitting.
 
 ### Spatial split
 
 ![Paris baseline 1 km density-stratified split with RGB imagery](images/paris-1km-split-map.jpg)
 
-Source: `data/spacenet/prepared/paris-full-1km/previews/split-map-satellite.png`, resized for documentation. Green, amber and red indicate training, validation and test block membership. The displayed covered area sums transformed tile bounding-box areas; it is not an exact union of valid imagery pixels. Split-block area (1 km²) is not individual image-tile area.
+Rendered from `data/spacenet/prepared/paris-full-1km/manifest.json` and its RGB imagery. Green, amber and red indicate training, validation and test block membership. The displayed covered area sums transformed tile bounding-box areas; it is not an exact union of valid imagery pixels. Split-block area (1 km²) is not individual image-tile area.
 
 ### Prediction examples
 
 ![Four validation examples from the Paris baseline](images/paris-1km-validation-examples.jpg)
 
-Source: first four rows of `runs/modal-paris-full-1km-results/validation/prediction-gallery.png`, gallery seed 42: `AOI_3_Paris_img1193`, `AOI_3_Paris_img1239`, `AOI_3_Paris_img1308`, `AOI_3_Paris_img1354`. This is an excerpt, not a representative score summary. Columns show RGB, reference, prediction and error overlay: **green = TP, red = FP, blue = FN**. Inspect excess area, missed roofs and merged buildings. The source gallery's 12 foreground + 4 empty controls are deliberately balanced for inspection; metrics still cover every split tile.
+Rendered using the frozen checkpoint on the first four validation tile IDs in the saved report (gallery seed 42): `AOI_3_Paris_img1193`, `AOI_3_Paris_img1239`, `AOI_3_Paris_img1308`, `AOI_3_Paris_img1354`. This is an excerpt, not a representative score summary. Columns show RGB, reference, prediction and error overlay: **green = TP, red = FP, blue = FN**. Inspect excess area, missed roofs and merged buildings. The source gallery's 12 foreground + 4 empty controls are deliberately balanced for inspection; metrics still cover every split tile.
 
-Images contain SpaceNet 2 Paris imagery and annotations, CC BY-SA 4.0; see [fixture provenance](../tests/fixtures/spacenet2/paris-tiny/README.md) and [SpaceNet](https://spacenet.ai/spacenet-buildings-dataset-v2/). Documentation JPEGs are resized/cropped derivatives. Full datasets, checkpoints and galleries stay out of Git; only these selected review figures are tracked.
+Images contain SpaceNet 2 Paris imagery and annotations, CC BY-SA 4.0; see [fixture provenance](../tests/fixtures/spacenet2/paris-tiny/README.md) and [SpaceNet](https://spacenet.ai/spacenet-buildings-dataset-v2/). The documentation figures are rendered derivatives; the source tiles are 650 × 650 pixels. Full datasets, checkpoints and galleries stay out of Git; only these selected review figures are tracked.
 
 ## Inspecting outputs without oversized images
 
 New evaluations automatically write:
 
 - `metrics.json`: full-split metrics, checkpoint/snapshot provenance, selected gallery IDs and seed.
-- `prediction-gallery-preview-01.jpg`, `prediction-gallery-preview-02.jpg`, etc.: 2560 × 2560 JPEG pages rendered directly from the selected tiles. Each page has four rows and four columns, with unused rows left blank on the last page.
+- `prediction-gallery-preview-01.jpg`, `prediction-gallery-preview-02.jpg`, etc.: 4800 × 4800 JPEG pages rendered directly from the selected tiles. Each page has four rows and four columns, with unused rows left blank on the last page.
 
-Each page is rendered at 160 DPI with JPEG quality 92 and full colour resolution for the error overlays. Adding examples adds pages, not smaller panels or a larger combined PNG. This is a rendering decision and does not change inference or metrics. Older runs can still contain the original PNG.
+Each page is rendered at 300 DPI with JPEG quality 92 and full colour resolution for the error overlays. Adding examples adds pages, not smaller panels or a larger combined PNG. This is a rendering decision and does not change inference or metrics. Older runs can still contain the original PNG.
 
 Other run artifacts: `run.json` (provenance), `resolved-config.json` and `source-config.toml` (settings), `history.jsonl` (epochs), `best_model.json` (selection), `best_model.pt` (selected weights), and `latest_checkpoint.pt` (model, optimizer and resume state). Checkpoint persistence alone is not proof of successful interruption/resume; the CPU smoke suite explicitly exercises resume.

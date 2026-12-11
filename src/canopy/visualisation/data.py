@@ -9,6 +9,7 @@ import numpy as np
 import rasterio
 
 from canopy.data.spacenet_manifest import SnapshotManifest, SnapshotSample
+from canopy.visualisation import FIGURE_DPI
 
 
 def load_pyplot() -> ModuleType:
@@ -160,7 +161,7 @@ def _render_split_map(
     axis.grid(alpha=0.2)
     fig.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, dpi=160, bbox_inches="tight")
+    fig.savefig(output_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -277,5 +278,5 @@ def render_label_gallery(
     )
     fig.tight_layout(rect=(0, 0, 1, 0.97))
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, dpi=160, bbox_inches="tight")
+    fig.savefig(output_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(fig)

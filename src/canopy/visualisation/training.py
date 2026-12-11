@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from canopy.visualisation import FIGURE_DPI
 from canopy.visualisation.data import load_pyplot, stretch_rgb_for_display
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ def render_training_curves(history_path: Path, output_path: Path) -> None:
     score_axis.legend()
     figure.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(output_path, dpi=160, bbox_inches="tight")
+    figure.savefig(output_path, dpi=FIGURE_DPI, bbox_inches="tight")
     plt.close(figure)
 
 
@@ -165,7 +166,7 @@ def _render_prediction_panels(
     try:
         figure.savefig(
             output_path,
-            dpi=160,
+            dpi=FIGURE_DPI,
             facecolor="white",
             pil_kwargs={"quality": 92, "subsampling": 0, "optimize": True},
         )

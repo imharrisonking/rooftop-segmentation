@@ -119,7 +119,7 @@ uv run --locked --extra training canopy evaluate \
 
 Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice over all observed pixels in the split, plus a prediction gallery with tile IDs and error overlays (default: a deterministic seeded mix of up to 12 foreground tiles and 4 empty controls). Pass `--gallery-count` or `--gallery-seed` to adjust the gallery without changing full-split metrics. Use validation to select the model and threshold; evaluate `--split test` only once after selection is frozen.
 
-Open `prediction-gallery-preview-01.jpg` first. Each 2560 × 2560 JPEG shows up to four tiles in four columns; the default 16-tile gallery has four pages. No combined prediction PNG is generated.
+Open `prediction-gallery-preview-01.jpg` first. Each 4800 × 4800 JPEG shows up to four tiles in four columns; the default 16-tile gallery has four pages. No combined prediction PNG is generated.
 
 ### Modal account and CLI setup
 

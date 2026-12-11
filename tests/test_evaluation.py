@@ -105,5 +105,5 @@ def test_default_gallery_is_seeded_balanced_and_keeps_full_split_metrics(
     for page in pages:
         with Image.open(page) as preview:
             assert preview.format == "JPEG"
-            assert preview.size == (2560, 2560)
+            assert preview.size == (4800, 4800)
     assert not list(tmp_path.glob("*.png"))
