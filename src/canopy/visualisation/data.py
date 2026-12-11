@@ -116,10 +116,36 @@ def _render_split_map(
     axis.set_aspect("equal", adjustable="box")
     axis.set_xlabel(f"Easting ({manifest['split_crs']})")
     axis.set_ylabel("Northing (m)")
-    axis.set_title(
-        f"{manifest['aoi']} spatial split · "
-        f"{len(manifest['samples'])} RGB tiles · {manifest['snapshot_id'][:12]}"
-        + (" · RGB backdrop" if snapshot_dir is not None else "")
+    total_area_km2 = (
+        sum(
+            (sample["bounds_m"][2] - sample["bounds_m"][0])
+            * (sample["bounds_m"][3] - sample["bounds_m"][1])
+            for sample in manifest["samples"]
+        )
+        / 1_000_000
+    )
+    block_area_km2 = (block_size * block_size) / 1_000_000
+    title = (
+        f"{manifest['aoi']} Spatial Split (RGB)"
+        if snapshot_dir is not None
+        else f"{manifest['aoi']} Spatial Split"
+    )
+    subtitle = (
+        f"{len(manifest['samples']):,} tiles · "
+        f"{total_area_km2:.1f} km² covered · "
+        f"{block_area_km2:g} km² split blocks · "
+        f"snapshot {manifest['snapshot_id'][:12]}"
+    )
+    axis.set_title(title, fontsize=13, fontweight="bold", pad=24)
+    axis.text(
+        0.5,
+        1.015,
+        subtitle,
+        transform=axis.transAxes,
+        ha="center",
+        va="bottom",
+        fontsize=9.5,
+        color="#444444",
     )
     cell_bounds = [bounds for bounds, _ in cells.values()]
     margin = block_size * 0.04
