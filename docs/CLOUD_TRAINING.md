@@ -4,7 +4,7 @@
 
 ## Platform recommendation
 
-The first single-GPU baseline used **Modal**. The checked-in `src/workflows/backends/modal_app.py` adapter mounts a persistent Modal Volume and calls the existing Canopy training/evaluation functions. The U-Net, data loading, loss, optimizer, checkpoint selection, and metrics remain in `src/canopy/`; Modal is not a second training implementation. The wrapper syncs the locked `training` extra (without Dagster), packages the `canopy` source, and commits the Modal Volume after every resume checkpoint. See [Workflows](WORKFLOWS.md) to drive Modal through Dagster's `ModalBackend`.
+The first single-GPU baseline used **Modal**. The checked-in `src/workflows/backends/modal.py` adapter mounts a persistent Modal Volume and calls the existing Canopy training/evaluation functions. The U-Net, data loading, loss, optimizer, checkpoint selection, and metrics remain in `src/canopy/`; Modal is not a second training implementation. The wrapper syncs the locked `training` extra (without Dagster), packages the `canopy` source, and commits the Modal Volume after every resume checkpoint. See [Workflows](WORKFLOWS.md) to drive Modal through Dagster's `ModalBackend`.
 
 Issue #3's Modal baseline is complete. Issue #12 remains a separate two-node AWS experiment; if it proceeds, its provider-specific storage and execution code belongs in that adapter, not Canopy core. Modal may preempt or retry runs; the stable run ID and per-checkpoint Volume commits let a retried wrapper resume. Modal's docs recommend persistent Volumes for checkpoints and state.
 
@@ -107,7 +107,7 @@ Run the thin adapter, which calls the same `train_model` implementation as the l
 
 ```sh
 uv run --extra workflows modal run \
-  src/workflows/backends/modal_app.py \
+  src/workflows/backends/modal.py \
   --action train \
   --manifest datasets/paris-train-v1/manifest.json \
   --config spacenet2-unet-baseline.toml

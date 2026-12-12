@@ -14,7 +14,6 @@ from workflows.backends import (
     TrainingResult,
 )
 from workflows.backends.local import LocalBackend
-from workflows.backends.modal import ModalBackend
 
 
 class ComputeResource(ConfigurableResource):
@@ -37,6 +36,8 @@ class ComputeResource(ConfigurableResource):
         """Instantiate the configured execution backend."""
         if self.backend == "local":
             return LocalBackend(device=self.device, runs_dir=Path(self.runs_dir))
+        from workflows.backends.modal import ModalBackend
+
         return ModalBackend(
             runs_dir=Path(self.runs_dir),
             volume_name=self.volume_name,

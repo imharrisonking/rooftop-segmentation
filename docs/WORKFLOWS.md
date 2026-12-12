@@ -37,7 +37,7 @@ flowchart TD
     proto --> modal["ModalBackend (Modal Volume + A10 GPU)"]
     local --> core["src/canopy/ (provider-neutral core)"]
     modal --> volume["Modal Volume (skip upload if snapshot_id matches)"]
-    modal --> remote["modal_app.py (Image.uv_sync extras=['training'])"]
+    modal --> remote["modal.py (Image.uv_sync extras=['training'])"]
     remote --> core
 ```
 

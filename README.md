@@ -130,7 +130,7 @@ uv run --extra workflows dagster dev -m workflows
 
 ### Modal account and CLI setup
 
-Cloud GPU runs use [Modal](https://modal.com/) through the [`src/workflows/backends/modal_app.py`](src/workflows/backends/modal_app.py) adapter (either via Dagster's `ModalBackend` or directly via `modal run`, calling the same Canopy training and evaluation functions as the local CLI). See the [cloud training plan](docs/CLOUD_TRAINING.md) for pricing, spend guardrails, and the EC2 alternative.
+Cloud GPU runs use [Modal](https://modal.com/) through the [`src/workflows/backends/modal.py`](src/workflows/backends/modal.py) adapter (either via Dagster's `ModalBackend` or directly via `modal run`, calling the same Canopy training and evaluation functions as the local CLI). See the [cloud training plan](docs/CLOUD_TRAINING.md) for pricing, spend guardrails, and the EC2 alternative.
 
 1. Create a Modal account, confirm your workspace, and set a monthly usage/spend limit in the Modal dashboard.
 2. Install the `workflows` extra and authenticate the Modal CLI:
@@ -156,7 +156,7 @@ Commit your changes first (the adapter requires a clean Git checkout so the exac
 
 ```sh
 uv run --extra workflows modal run --detach \
-  src/workflows/backends/modal_app.py \
+  src/workflows/backends/modal.py \
   --action train \
   --manifest datasets/paris-full-1km/manifest.json \
   --config spacenet2-unet-baseline.toml \
@@ -179,7 +179,7 @@ List the saved run folder in the Volume and run **validation** evaluation first:
 uv run --extra workflows modal volume ls canopy-spacenet runs/modal-paris-full-1km-baseline
 
 uv run --extra workflows modal run \
-  src/workflows/backends/modal_app.py \
+  src/workflows/backends/modal.py \
   --action evaluate \
   --manifest datasets/paris-full-1km/manifest.json \
   --run-path runs/modal-paris-full-1km-baseline/<RUN-FOLDER> \
