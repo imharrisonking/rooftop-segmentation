@@ -17,7 +17,7 @@ flowchart TD
     dataset --> evaluate
     evaluate --> report["Markdown report: metrics, prediction galleries and model comparison"]
 
-    run -->|persistent outputs| storage["Modal Volume or private S3"]
+    run -->|persistent outputs| storage["Modal Volume"]
     dataset -. staged snapshot .-> storage
     distributed["Later: same entry point · Docker · two AWS nodes"] -.-> train
 
@@ -34,7 +34,7 @@ flowchart TD
 
 The baseline uses a native `uv` environment on Mac and a Modal GPU container. The same preparation, training, and evaluation logic runs against the small offline CPU fixture and full-AOI GPU snapshots. The thin Modal adapter provides the remote container and persistent Volume. Commands take a manifest, versioned experiment config, and explicit device; unavailable devices fail rather than silently falling back. Full-AOI training and separate validation/test evaluation have completed successfully. See [cloud training](CLOUD_TRAINING.md) for operation and [training and evaluation](TRAINING.md) for metrics and captioned results.
 
-For the first full run, prepare the SpaceNet snapshot locally, upload it to a dedicated Modal Volume, and train from the mounted filesystem. Checkpoints and outputs are committed to that Volume by the adapter. The Canopy training loop has no Modal imports or storage-service calls; the Modal SDK is used only by the provider adapter. EC2 with private S3 remains an option, especially for the later AWS two-node experiment.
+For the first full run, prepare the SpaceNet snapshot locally, upload it to a dedicated Modal Volume, and train from the mounted filesystem. The Modal adapter commits checkpoints through the training callback. The Canopy training loop has no Modal or storage-service imports; run metadata, history, and checkpoint serialization are kept in `canopy.training.run_artifacts`. EC2 with private S3 remains a possible later provider for the two-node experiment; its storage behavior belongs in that provider adapter, not the core training API.
 
 | Stage | What it saves or hands to the next stage |
 | --- | --- |
@@ -55,7 +55,8 @@ canopy/
 │   ├── cli.py                 command entry point; delegates to package code
 │   ├── data/                  SpaceNet preparation, manifests and spatial splits
 │   ├── models/                reusable segmentation architectures
-│   ├── training/              training loop, run records and checkpoints
+│   ├── training/              training loop and resume orchestration
+│   │   └── run_artifacts.py   portable provenance, history and checkpoint files
 │   ├── evaluation/            metrics and model comparisons
 │   ├── inference/             tiled GeoTIFF prediction and polygon output
 │   ├── visualisation/         split maps, overlays and prediction galleries

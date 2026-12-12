@@ -14,6 +14,7 @@ from zipfile import ZipFile
 import pytest
 import torch
 
+from canopy.cli import build_parser
 from canopy.evaluation.metrics import BinaryCounts
 from canopy.models.unet import UNet
 from canopy.training import engine
@@ -123,6 +124,7 @@ def test_cpu_training_and_separate_validation_cli(tmp_path: Path) -> None:
     assert (run_dir / "training-curves.png").is_file()
     metadata = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert metadata["dataset_snapshot_id"]
+    assert "s3_uri" not in metadata
     assert metadata["input_resolution"] == [650, 650]
     assert metadata["device"] == "cpu"
     assert metadata["seed"] == 42
@@ -408,33 +410,20 @@ def test_masked_loss_ignores_nodata_pixels() -> None:
     assert torch.equal(first_loss, second_loss)
 
 
-def test_s3_sync_is_opt_in_and_scoped_to_the_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Use AWS CLI only for an explicit S3 URI and avoid deletion semantics."""
-    run_dir = tmp_path / "run-123"
-    run_dir.mkdir()
-    monkeypatch.setattr(engine.shutil, "which", lambda _: None)
-    with pytest.raises(engine.TrainingError, match="requires the AWS CLI"):
-        engine.sync_directory_to_s3(run_dir, "s3://private-bucket/canopy/run-123")
-
-    commands: list[list[str]] = []
-
-    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
-        """Record the AWS CLI command without contacting a remote service."""
-        commands.append(command)
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(engine.shutil, "which", lambda _: "/usr/bin/aws")
-    monkeypatch.setattr(engine.subprocess, "run", fake_run)
-    engine.sync_directory_to_s3(run_dir, "s3://private-bucket/canopy/runs/run-123")
-    assert commands == [
-        [
-            "/usr/bin/aws",
-            "s3",
-            "sync",
-            str(run_dir),
-            "s3://private-bucket/canopy/runs/run-123",
-            "--no-progress",
-        ]
-    ]
+def test_training_cli_rejects_provider_specific_storage_options() -> None:
+    """Keep storage-provider arguments out of the general training CLI."""
+    with pytest.raises(SystemExit) as error:
+        build_parser().parse_args(
+            [
+                "train",
+                "--manifest",
+                "snapshot/manifest.json",
+                "--config",
+                "experiment.toml",
+                "--device",
+                "cpu",
+                "--s3-uri",
+                "s3://bucket/runs",
+            ]
+        )
+    assert error.value.code == 2

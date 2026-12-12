@@ -52,7 +52,6 @@ def _train(args: argparse.Namespace) -> int:
             device_name=args.device,
             runs_dir=args.runs_dir,
             resume_checkpoint=args.resume_checkpoint,
-            s3_uri=args.s3_uri,
         )
     except (OSError, TypeError, ValueError, RuntimeError) as error:
         print(f"canopy: {error}", file=sys.stderr)
@@ -77,7 +76,7 @@ def _evaluate(args: argparse.Namespace) -> int:
     """
     try:
         from canopy.evaluation.runner import evaluate_checkpoint
-        from canopy.training.engine import resolve_device, sync_directory_to_s3
+        from canopy.training.engine import resolve_device
         from canopy.visualisation.training import render_prediction_gallery
     except ModuleNotFoundError as error:
         if error.name == "torch":
@@ -108,20 +107,6 @@ def _evaluate(args: argparse.Namespace) -> int:
         gallery_pages = render_prediction_gallery(
             examples, output_dir, split=args.split
         )
-        run_dir = checkpoint.parent
-        run_metadata_path = run_dir / "run.json"
-        if run_metadata_path.is_file():
-            run_metadata = json.loads(run_metadata_path.read_text(encoding="utf-8"))
-            s3_uri = run_metadata.get("s3_uri")
-            if s3_uri:
-                run_s3_uri = f"{s3_uri.rstrip('/')}/{run_dir.name}"
-                if output_dir.resolve().is_relative_to(run_dir.resolve()):
-                    sync_directory_to_s3(run_dir, run_s3_uri)
-                else:
-                    sync_directory_to_s3(
-                        output_dir,
-                        f"{run_s3_uri}/evaluation/{args.split}",
-                    )
     except (OSError, TypeError, ValueError, RuntimeError) as error:
         print(f"canopy: {error}", file=sys.stderr)
         return 2
@@ -255,10 +240,6 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--device", required=True, choices=("cpu", "mps", "cuda"))
     train.add_argument("--runs-dir", type=Path, default=Path("runs"))
     train.add_argument("--resume-checkpoint", type=Path)
-    train.add_argument(
-        "--s3-uri",
-        help="optional private S3 prefix for periodic run-artifact syncing",
-    )
     train.set_defaults(handler=_train)
 
     evaluate = subcommands.add_parser(
