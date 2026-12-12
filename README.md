@@ -8,20 +8,20 @@ Use uv 0.13 or newer. The project uses Python 3.15; uv can install it if needed.
 
 ```sh
 uv python install 3.15
-uv sync --locked
-uv run --locked python -c 'import canopy'
-uv run --locked ruff format --check .
-uv run --locked ruff check .
-uv run --locked pytest tests
+uv sync --extra workflows
+uv run python -c 'import canopy'
+uv run ruff format --check .
+uv run ruff check .
+uv run --extra workflows pytest tests
 uv build
 ```
 
 The Python distribution is `canopy-geo` because `canopy` is already taken on PyPI. In Python, use `import canopy`.
 
-- `src/canopy/`: reusable data preparation, training, evaluation and visualisation code.
+- `src/canopy/`: reusable data preparation, training, evaluation and visualisation code (zero Dagster or Modal dependencies).
+- `src/workflows/`: Dagster assets/jobs and composed Local/Modal execution backends; see [Workflows](docs/WORKFLOWS.md).
 - `configs/experiments/`: versioned experiment TOML files; see [`configs/experiments/README.md`](configs/experiments/README.md) for how to create new ones.
-- `scripts/`: thin cloud launch adapters; see [`scripts/README.md`](scripts/README.md).
-- `tests/`: package smoke test, unit tests, and real SpaceNet integration tests. CI uses the committed 10 MB fixture; no GPU or full dataset is required.
+- `tests/`: package smoke test, unit tests, workflow tests, and real SpaceNet integration tests. CI uses the committed 10 MB fixture; no GPU or full dataset is required.
 - `notebooks/`: future interactive inspection notebooks that use the same manifests and package code as the CLI.
 
 Enable the repository's pre-commit hook once per clone:
@@ -35,8 +35,8 @@ The hook checks the working tree with Ruff formatting and linting, then runs pyt
 For interactive notebook work, launch JupyterLab from the repository root:
 
 ```sh
-uv sync --locked --extra notebooks
-uv run --locked --extra notebooks jupyter lab
+uv sync --extra notebooks
+uv run --extra notebooks jupyter lab
 ```
 
 ## Prepare a SpaceNet 2 snapshot
@@ -52,7 +52,7 @@ To inspect the prepared snapshot yourself without downloading the full archive, 
 ```sh
 python -m zipfile -e tests/fixtures/spacenet2/paris-tiny/smoke-data.zip \
   data/raw-inputs/spacenet2/paris-tiny
-uv run --locked canopy prepare-spacenet2 \
+uv run canopy prepare-spacenet2 \
   --config configs/experiments/spacenet2-unet-smoke.toml \
   --aoi AOI_3_Paris \
   --images-dir data/raw-inputs/spacenet2/paris-tiny/PS-RGB \
@@ -67,7 +67,7 @@ The four tiles cover three 5 km spatial blocks (one train, one test, two validat
 The official AOI 3 Paris training archive is 5.3 GB. [Download and license details](https://spacenet.ai/spacenet-buildings-dataset-v2/) are published by SpaceNet; its download page notes an AWS account is required for the advertised full archive download. After extracting it, point the command at the 3-band RGB imagery and `geojson/buildings` directories:
 
 ```sh
-uv run --locked canopy prepare-spacenet2 \
+uv run canopy prepare-spacenet2 \
   --config configs/experiments/spacenet2-unet-baseline.toml \
   --aoi AOI_3_Paris \
   --images-dir /path/to/AOI_3_Paris_Train/PS-RGB \
@@ -87,7 +87,7 @@ See [Training and evaluation](docs/TRAINING.md) for metric definitions, example 
 Install the optional training dependency once:
 
 ```sh
-uv sync --locked --extra training
+uv sync --extra training
 ```
 
 The checked-in [`configs/experiments/spacenet2-unet-baseline.toml`](configs/experiments/spacenet2-unet-baseline.toml) defines the four-level binary U-Net baseline (see [`configs/experiments/README.md`](configs/experiments/README.md) for creating new configs). It trains on full-resolution RGB tiles with joint flips and right-angle rotations, applies positive-weighted binary cross entropy only to observed pixels, and selects `best_model.pt` by validation IoU (validation loss breaks ties). Each run records the resolved config, Git revision, snapshot ID, split counts, image resolution, device, hardware, software environment and per-epoch history. `latest_checkpoint.pt` separately includes model, optimizer and resume state.
@@ -97,7 +97,7 @@ The checked-in [`configs/experiments/spacenet2-unet-baseline.toml`](configs/expe
 For a one-epoch CPU workflow check on the bundled four-tile fixture, prepare the snapshot as above, then run:
 
 ```sh
-uv run --locked --extra training canopy train \
+uv run --extra training canopy train \
   --manifest data/spacenet/prepared/paris-tiny-smoke/manifest.json \
   --config configs/experiments/spacenet2-unet-smoke.toml \
   --device cpu
@@ -106,7 +106,7 @@ uv run --locked --extra training canopy train \
 This verifies data loading, masked training, checkpoint writing and validation; it is **not** a model benchmark. The command prints a unique run directory named `<UTC-timestamp>-<experiment>` under `runs/`, containing `best_model.pt`, `latest_checkpoint.pt`, `history.jsonl`, and `training-curves.png`. Evaluate the selected model separately:
 
 ```sh
-uv run --locked --extra training canopy evaluate \
+uv run --extra training canopy evaluate \
   --manifest data/spacenet/prepared/paris-tiny-smoke/manifest.json \
   --checkpoint runs/<run-id>/best_model.pt \
   --device cpu \
@@ -117,23 +117,34 @@ Evaluation writes micro-aggregated foreground IoU, precision, recall and Dice ov
 
 Open `prediction-gallery-preview-01.jpg` first. Each 4800 × 4800 JPEG shows up to four tiles in four columns; the default 16-tile gallery has four pages. No combined prediction PNG is generated.
 
-### Modal account and CLI setup
+### Dagster workflow UI
 
-Cloud GPU runs use [Modal](https://modal.com/) through the thin [`scripts/modal_training.py`](scripts/modal_training.py) adapter (which calls the same Canopy training and evaluation functions as the local CLI). See the [cloud training plan](docs/CLOUD_TRAINING.md) for pricing, spend guardrails, and the EC2 alternative.
-
-1. Create a Modal account, confirm your workspace, and set a monthly usage/spend limit in the Modal dashboard.
-2. Install the training extra and authenticate the Modal CLI:
+To run preparation, staging, training, and validation end-to-end with Dagster (locally on CPU/GPU or remotely on Modal), install the `workflows` extra (which includes `training`) and launch the UI:
 
 ```sh
-uv sync --locked --extra training
-uv run --locked modal setup
+uv sync --extra workflows
+uv run --extra workflows dagster dev -m workflows
 ```
 
-3. Create the persistent version-2 Modal Volume once and upload a prepared snapshot:
+`train_and_validate_job` runs preparation, staging, training, and validation only; `evaluate_test_job` is a separate manual-only job for the held-out test split once selection is frozen. See [Workflows](docs/WORKFLOWS.md) for asset lineage, run configs, and backend composition.
+
+### Modal account and CLI setup
+
+Cloud GPU runs use [Modal](https://modal.com/) through the [`src/workflows/backends/modal_app.py`](src/workflows/backends/modal_app.py) adapter (either via Dagster's `ModalBackend` or directly via `modal run`, calling the same Canopy training and evaluation functions as the local CLI). See the [cloud training plan](docs/CLOUD_TRAINING.md) for pricing, spend guardrails, and the EC2 alternative.
+
+1. Create a Modal account, confirm your workspace, and set a monthly usage/spend limit in the Modal dashboard.
+2. Install the `workflows` extra and authenticate the Modal CLI:
 
 ```sh
-uv run --locked modal volume create canopy-spacenet --version=2
-uv run --locked modal volume put \
+uv sync --extra workflows
+uv run --extra workflows modal setup
+```
+
+3. Create the persistent version-2 Modal Volume once and upload a prepared snapshot (or let Dagster's `ModalBackend` stage it automatically):
+
+```sh
+uv run --extra workflows modal volume create canopy-spacenet --version=2
+uv run --extra workflows modal volume put \
   canopy-spacenet \
   data/spacenet/prepared/paris-full-1km \
   /datasets/paris-full-1km
@@ -144,8 +155,8 @@ uv run --locked modal volume put \
 Commit your changes first (the adapter requires a clean Git checkout so the exact revision is recorded). Launch training on a Modal A10 GPU—add `--detach` so the run continues even if your terminal disconnects:
 
 ```sh
-uv run --locked --extra training modal run --detach \
-  scripts/modal_training.py \
+uv run --extra workflows modal run --detach \
+  src/workflows/backends/modal_app.py \
   --action train \
   --manifest datasets/paris-full-1km/manifest.json \
   --config spacenet2-unet-baseline.toml \
@@ -155,9 +166,9 @@ uv run --locked --extra training modal run --detach \
 Monitor a detached run or inspect completed logs and spend:
 
 ```sh
-uv run --locked modal app list
-uv run --locked modal app logs <APP_ID> -f
-uv run --locked modal billing summary
+uv run --extra workflows modal app list
+uv run --extra workflows modal app logs <APP_ID> -f
+uv run --extra workflows modal billing summary
 ```
 
 ### Evaluate and inspect results
@@ -165,10 +176,10 @@ uv run --locked modal billing summary
 List the saved run folder in the Volume and run **validation** evaluation first:
 
 ```sh
-uv run --locked modal volume ls canopy-spacenet runs/modal-paris-full-1km-baseline
+uv run --extra workflows modal volume ls canopy-spacenet runs/modal-paris-full-1km-baseline
 
-uv run --locked --extra training modal run \
-  scripts/modal_training.py \
+uv run --extra workflows modal run \
+  src/workflows/backends/modal_app.py \
   --action evaluate \
   --manifest datasets/paris-full-1km/manifest.json \
   --run-path runs/modal-paris-full-1km-baseline/<RUN-FOLDER> \
@@ -178,7 +189,7 @@ uv run --locked --extra training modal run \
 Pass `--gallery-seed <N>` to sample a different set of 12 foreground + 4 empty tiles for visual inspection without retraining. Download the run artifacts locally (into the gitignored `runs/` directory) to inspect `run.json`, `history.jsonl`, `training-curves.png`, `evaluation/validation/metrics.json`, and the numbered JPEG pages alongside the metrics:
 
 ```sh
-uv run --locked modal volume get canopy-spacenet \
+uv run --extra workflows modal volume get canopy-spacenet \
   runs/modal-paris-full-1km-baseline/<RUN-FOLDER> \
   runs/modal-paris-full-1km-results
 ```
