@@ -1,6 +1,6 @@
 # Testing and evidence
 
-The fast suite verifies package import and runs a real SpaceNet 2 Paris smoke test from the attributed fixture in `tests/fixtures/spacenet2/`. CI and local runs use the same checksum-pinned image/label pairs without downloading data. Do not replace real geospatial end-to-end coverage with invented image/label fixtures. Use small pure-logic unit checks only where real inputs cannot exercise the behavior safely or deterministically, and document why.
+The fast suite verifies package import and runs a real SpaceNet 2 Paris smoke test from the attributed fixture in `tests/fixtures/spacenet2/`. CI and local runs use the same checksum-pinned image/label pairs without downloading data. Workflow tests verify Dagster asset execution on CPU, held-out test isolation, core import boundaries, and `ModalBackend` staging/sync behaviour without Modal credentials or a GPU. Do not replace real geospatial end-to-end coverage with invented image/label fixtures. Use small pure-logic unit checks only where real inputs cannot exercise the behavior safely or deterministically, and document why.
 
 The pre-commit hook and GitHub Checks workflow run Ruff formatting, Ruff linting and pytest with the optional `training` extra. Each check is visible by name in CI. Ruff checks need no dataset or GPU; pytest uses the small real SpaceNet subset, a one-epoch CPU training smoke test, and an import-only Modal adapter check without requiring Modal credentials. Hardware-dependent measurements belong in the experiment workflows below.
 

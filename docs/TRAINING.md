@@ -1,6 +1,6 @@
 # Training and evaluation
 
-Use the [root workflow guide](../README.md#train-and-evaluate-the-spacenet-2-baseline) for setup and commands, [experiment configs](../configs/experiments/README.md) for settings, and [cloud training](CLOUD_TRAINING.md) for Modal operation and recorded runs. Dagster orchestration and the `packages/` workspace are planned in [issue #22](https://github.com/imharrisonking/canopy/issues/22), not implemented yet.
+Use the [root workflow guide](../README.md#train-and-evaluate-the-spacenet-2-baseline) for setup and commands, [experiment configs](../configs/experiments/README.md) for settings, [Workflows](WORKFLOWS.md) for Dagster orchestration, and [cloud training](CLOUD_TRAINING.md) for Modal operation and recorded runs.
 
 ## The workflow and split responsibilities
 

@@ -1,6 +1,6 @@
 # Canopy architecture
 
-Canopy is an installable Python project focused on satellite building-footprint segmentation and indicative solar PV screening. SpaceNet 2 preparation is implemented as `canopy prepare-spacenet2`, and a PyTorch U-Net training/evaluation baseline is implemented and verified on both local CPU and a Modal A10 GPU (full `AOI_3_Paris` 1 km density-stratified split: validation IoU 0.5099, held-out test IoU 0.4744). Model comparison, Dagster workflow orchestration, public model distribution, and solar PV remain future stages.
+Canopy is an installable Python project focused on satellite building-footprint segmentation and indicative solar PV screening. SpaceNet 2 preparation is implemented as `canopy prepare-spacenet2`, a PyTorch U-Net training/evaluation baseline is verified on both local CPU and a Modal A10 GPU (full `AOI_3_Paris` 1 km density-stratified split: validation IoU 0.5099, held-out test IoU 0.4744), and Dagster orchestration (`src/workflows/`) connects preparation, staging, training, and validation while isolating held-out test evaluation in a manual-only job. Model comparison, public model distribution, and solar PV remain future stages.
 
 ## How the stages fit
 
@@ -39,7 +39,8 @@ For the first full run, prepare the SpaceNet snapshot locally, upload it to a de
 | Stage | What it saves or hands to the next stage |
 | --- | --- |
 | [Data preparation](https://github.com/imharrisonking/canopy/issues/2) | **Implemented:** `canopy prepare-spacenet2` pairs imagery/GeoJSON, writes a portable, hashed snapshot, and saves coordinate and RGB-backed split maps plus a label gallery. The full Paris AOI uses 1 km density-stratified spatial blocks. |
-| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | **Implemented and verified on Modal A10:** `canopy train` reads a snapshot and versioned TOML config, requires an explicit device, records run provenance and history, selects best weights on validation, and saves a separate optimizer-bearing resume checkpoint. `scripts/modal_training.py` ran the 30-epoch full `AOI_3_Paris` baseline (1 km density-stratified split, snapshot `a8145f16dfbe`), reaching validation IoU 0.5099 and held-out test IoU 0.4744. |
+| [Training baseline](https://github.com/imharrisonking/canopy/issues/3) | **Implemented and verified on Modal A10:** `canopy train` reads a snapshot and versioned TOML config, requires an explicit device, records run provenance and history, selects best weights on validation, and saves a separate optimizer-bearing resume checkpoint. `src/workflows/backends/modal.py` ran the 30-epoch full `AOI_3_Paris` baseline (1 km density-stratified split, snapshot `a8145f16dfbe`), reaching validation IoU 0.5099 and held-out test IoU 0.4744. |
+| [Dagster workflows](https://github.com/imharrisonking/canopy/issues/22) | **Implemented:** `src/workflows/` orchestrates `spacenet2_snapshot → staged_dataset → trained_model → validation_evaluation` via a composed `ExecutionBackend` Protocol (`LocalBackend` and `ModalBackend`), with held-out `test_evaluation` isolated in a manual-only `evaluate_test_job`. See [Workflows](WORKFLOWS.md). |
 | [Evaluation and comparison](https://github.com/imharrisonking/canopy/issues/4) | **Implemented baseline evaluator:** `canopy evaluate` reads a saved checkpoint and manifest without retraining and writes nodata-aware micro metrics and a prediction gallery. Model-family comparisons, repeated benchmark runs, and the final Markdown comparison report remain planned. |
 | [Local inference](https://github.com/imharrisonking/canopy/issues/6) and [model distribution](https://github.com/imharrisonking/canopy/issues/13) | The CLI takes a local model artifact and GeoTIFF and returns a georeferenced mask and polygons. After evaluation, deliberately publish one weights-only bundle with inference settings and a model card as a compatible GitHub Release asset. The CLI can use that bundle offline; resumable training checkpoints stay private. |
 | [Solar PV screening](https://github.com/imharrisonking/canopy/issues/9) | Per-footprint and area-wide estimates with the assumptions used to calculate them. |
@@ -61,7 +62,7 @@ canopy/
 │   ├── inference/             tiled GeoTIFF prediction and polygon output
 │   ├── visualisation/         split maps, overlays and prediction galleries
 │   └── solar/                 area-based PV screening
-├── scripts/                    thin provider-specific launch adapters
+├── src/workflows/      Dagster assets/jobs and composed Local/Modal backends
 ├── configs/experiments/       versioned experiment configs
 ├── tests/                     package checks and attributed real-data smoke fixture
 │   └── fixtures/spacenet2/    small CC BY-SA 4.0 sample with provenance/checksums

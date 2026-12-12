@@ -9,13 +9,13 @@
 ## Build and validate
 
 - Use Python 3.15 (see `.python-version`) and uv 0.13 or newer. Run `uv sync --locked` from the repository root.
-- Before opening a PR, run `uv run --locked ruff format --check .`, `uv run --locked ruff check .`, `uv run --locked pytest tests` and `uv build`. The package smoke test must work without SpaceNet downloads or a GPU.
+- Before opening a PR, run `uv run --locked ruff format --check .`, `uv run --locked ruff check .`, `uv run --locked --extra workflows pytest tests` and `uv build`. The package smoke test must work without SpaceNet downloads or a GPU.
 - Enable the tracked pre-commit hook once per clone with `git config --local core.hooksPath .githooks`. Keep its checks aligned with the named steps in `.github/workflows/checks.yml`.
 - Install the optional notebook tools with `uv sync --locked --extra notebooks` and launch with `uv run --locked --extra notebooks jupyter lab`.
 
 ## Project layout
 
-- Put reusable code under `src/canopy/` and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
+- Put reusable core code under `src/canopy/` (no Dagster or Modal imports), orchestration and compute backends under `src/workflows/`, and tests under `tests/`. Add runtime dependencies and command entry points when the corresponding features land. Keep dependency changes and `uv.lock` together.
 - Do not use `Any` in Python annotations. Use concrete types, typed records, or `object` with validation and narrowing at external inputs. See [Python types and defaults](docs/DEVELOPMENT.md#python-types-and-defaults).
 - See the [proposed repository layout](docs/ARCHITECTURE.md#proposed-repository-layout) before adding a new workflow or directory. Create directories as their first real contents land.
 - Keep development notebooks outside the package; see [the notebook guide](notebooks/AGENTS.md). Keep downloaded datasets, model checkpoints and run outputs out of Git. The only dataset exception is the small, attributed and license-documented real-data smoke fixture under `tests/fixtures/`; update its provenance/checksums if it changes.

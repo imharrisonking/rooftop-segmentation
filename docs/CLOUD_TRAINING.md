@@ -4,7 +4,7 @@
 
 ## Platform recommendation
 
-The first single-GPU baseline used **Modal**. The checked-in `scripts/modal_training.py` adapter mounts a persistent Modal Volume and calls the existing Canopy training/evaluation functions. The U-Net, data loading, loss, optimizer, checkpoint selection, and metrics remain in `src/canopy/`; Modal is not a second training implementation. The wrapper syncs the locked project environment, packages the `canopy` source, and commits the Modal Volume after every resume checkpoint.
+The first single-GPU baseline used **Modal**. The checked-in `src/workflows/backends/modal.py` adapter mounts a persistent Modal Volume and calls the existing Canopy training/evaluation functions. The U-Net, data loading, loss, optimizer, checkpoint selection, and metrics remain in `src/canopy/`; Modal is not a second training implementation. The wrapper syncs the locked `training` extra (without Dagster), packages the `canopy` source, and commits the Modal Volume after every resume checkpoint. See [Workflows](WORKFLOWS.md) to drive Modal through Dagster's `ModalBackend`.
 
 Issue #3's Modal baseline is complete. Issue #12 remains a separate two-node AWS experiment; if it proceeds, its provider-specific storage and execution code belongs in that adapter, not Canopy core. Modal may preempt or retry runs; the stable run ID and per-checkpoint Volume commits let a retried wrapper resume. Modal's docs recommend persistent Volumes for checkpoints and state.
 
@@ -56,7 +56,7 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 
 ### 1. Prepare the Modal environment
 
-- Install the project and training extra with `uv sync --locked --extra training` and authenticate the Modal CLI to the confirmed workspace. Modal is a project dependency.
+- Install the `workflows` extra (which includes `training`) with `uv sync --extra workflows` and authenticate the Modal CLI to the confirmed workspace. Modal is an optional `workflows` dependency so core `canopy-geo` stays provider-neutral.
 - Create the version-2 persistent Volume named `canopy-spacenet` with the documented commands below. The backend version is selected separately with `--version=2`, so it is not repeated in the resource name. The wrapper references the named Volume but does not create or delete cloud storage implicitly.
 - Run from a clean Git checkout. The Modal adapter packages the exact `canopy` source, installs the `libexpat1` system library required by Rasterio, and uses `Image.uv_sync` with the locked training extra on Python 3.15.
 - Canopy emits timestamped INFO logs for dataset readiness, run/resume setup, epoch starts and results, checkpoint saves, and evaluation metrics. The CLI and Modal adapter enable these logs; there are no per-batch messages.
@@ -67,8 +67,8 @@ DeepSpeed **ZeRO is not a sensible default for this baseline**. ZeRO partitions 
 - Create a new version-2 volume and upload a prepared snapshot to it. Review the Volume name and destination before creating or replacing cloud data:
 
   ```sh
-  uv run --locked modal volume create canopy-spacenet --version=2
-  uv run --locked modal volume put \
+  uv run --extra workflows modal volume create canopy-spacenet --version=2
+  uv run --extra workflows modal volume put \
     canopy-spacenet \
     data/spacenet/prepared/paris-tiny-smoke \
     /datasets/paris-tiny-smoke
@@ -106,8 +106,8 @@ Key details for the frozen full-AOI 1 km baseline (`modal-paris-full-1km-baselin
 Run the thin adapter, which calls the same `train_model` implementation as the local CLI:
 
 ```sh
-uv run --locked --extra training modal run \
-  scripts/modal_training.py \
+uv run --extra workflows modal run \
+  src/workflows/backends/modal.py \
   --action train \
   --manifest datasets/paris-train-v1/manifest.json \
   --config spacenet2-unet-baseline.toml
@@ -118,8 +118,8 @@ The wrapper chooses a UTC timestamp as its default Modal run ID (or uses the sup
 For example, find the run folder and download the smoke artifacts locally:
 
 ```sh
-uv run --locked modal volume ls canopy-spacenet runs/modal-smoke-1
-uv run --locked modal volume get canopy-spacenet \
+uv run --extra workflows modal volume ls canopy-spacenet runs/modal-smoke-1
+uv run --extra workflows modal volume get canopy-spacenet \
   runs/modal-smoke-1 \
   ./modal-smoke-1-results
 ```

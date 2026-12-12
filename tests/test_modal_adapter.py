@@ -59,7 +59,7 @@ def test_modal_adapter_image_and_volume_path_handling(monkeypatch, tmp_path) -> 
         "modal",
         SimpleNamespace(App=FakeApp, Image=FakeImage, Volume=FakeVolume),
     )
-    adapter = Path(__file__).parents[1] / "scripts" / "modal_training.py"
+    adapter = Path(__file__).parents[1] / "src" / "workflows" / "backends" / "modal.py"
     namespace = runpy.run_path(str(adapter), run_name="canopy_modal_adapter_test")
 
     assert ("apt_install", ("libexpat1",)) in image_calls

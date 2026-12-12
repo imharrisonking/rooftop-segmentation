@@ -4,7 +4,7 @@ Use the [root README](../README.md) to get running, the [project map](CONTENTS.m
 
 ## Where a change belongs
 
-- Put reusable operations such as manifest creation, mask generation, evaluation, and plotting in [`src/canopy/`](../src/canopy/). Add a new module when there is an operation to put in it.
+- Put reusable operations such as manifest creation, mask generation, evaluation, and plotting in [`src/canopy/`](../src/canopy/). Put Dagster assets, jobs, and provider backends in [`src/workflows/`](../src/workflows/). Add a new module when there is an operation to put in it.
 - Use [`notebooks/`](../notebooks/README.md) to explore and explain results. Promote useful notebook logic into the package when it needs to be reproduced or tested.
 - Keep published outputs traceable: a result should identify its data split, settings, and the run or checkpoint that produced it. Keep large generated files and downloaded datasets outside Git.
 - Follow the branch, commit, and release conventions in [AGENTS.md](../AGENTS.md). Release PRs record version changes; an issue records the reasoning behind the work.
@@ -35,8 +35,10 @@ Caption each output with what it shows and what to inspect. Include enough conte
 ### Python types and defaults
 
 - Do not use `Any` in annotations. Describe known record shapes with `TypedDict` or dataclasses and use concrete types for third-party objects. For unchecked inputs, use `object` and narrow it with validation before relying on its shape.
-- Give arguments defaults when omission has a useful meaning for the caller. Keep shared or named policy defaults in module-level constants so callers such as the CLI use the same values. Require already-resolved inputs in internal functions.
+- Prefer `Enum` / `StrEnum` (defined at the top of the defining module) over bare `str` or repeated string literals for closed sets of options such as compute backends, device types, actions, or dataset splits.
+- Define default values as named module-level `UPPER_CASE` constants at the top of the file rather than inline string, numeric, or path literals in function signatures, configs, or classes. Give arguments defaults when omission has a useful meaning for the caller, share policy defaults across callers such as the CLI and workflows, and require already-resolved inputs in internal functions.
 - Use `TypedDict` for records that are already dictionaries at runtime, such as JSON manifests. Use dataclasses for in-memory objects with named attributes, such as paired tile paths and raster metadata.
+- Keep `__init__.py` thin (a docstring and optional public re-exports); put protocols, dataclasses, and implementations in named modules.
 
 ## Python docstrings
 

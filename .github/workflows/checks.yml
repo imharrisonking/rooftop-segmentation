@@ -24,4 +24,4 @@ jobs:
       - name: Ruff linting
         run: uv run --locked ruff check .
       - name: Run pytest
-        run: uv run --locked --extra training pytest tests
+        run: uv run --locked --extra workflows pytest tests

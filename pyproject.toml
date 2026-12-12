@@ -8,7 +8,6 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "matplotlib>=3.10",
-    "modal>=1.7.0",
     "numpy>=2.2",
     "rasterio>=1.5",
 ]
@@ -16,6 +15,12 @@ dependencies = [
 [project.optional-dependencies]
 notebooks = ["jupyterlab>=4"]
 training = ["torch>=2.15"]
+workflows = [
+    "canopy-geo[training]",
+    "dagster>=1.11,<2",
+    "dagster-webserver>=1.11,<2",
+    "modal>=1.7.0",
+]
 
 [tool.uv.sources]
 torch = [
@@ -48,7 +53,7 @@ requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "canopy"
+module-name = ["canopy", "workflows"]
 
 [tool.ruff]
 extend-exclude = [".worktrees"]

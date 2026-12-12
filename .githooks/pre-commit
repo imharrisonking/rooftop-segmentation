@@ -8,4 +8,4 @@ printf '%s\n' 'Ruff linting'
 uv run --locked ruff check .
 
 printf '%s\n' 'Run pytest'
-uv run --locked --extra training pytest tests
+uv run --locked --extra workflows pytest tests
