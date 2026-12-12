@@ -1,3 +1,0 @@
-edge
-roof
-facade

@@ -4,7 +4,6 @@ cache/*
 .vscode
 *.tif
 .env
-data/binary-roof-masks/
 .venv/
 __pycache__/
 *.egg-info/

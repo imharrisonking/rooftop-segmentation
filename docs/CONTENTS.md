@@ -22,7 +22,7 @@ Canopy starts with building footprint segmentation from satellite imagery and us
 
 ## Layer 3: Guides next to the work
 
-- [Notebook README](../notebooks/README.md): human orientation for interactive work and the archived Limehouse experiment.
+- [Notebook README](../notebooks/README.md): guidance for future SpaceNet and solar-result inspection notebooks.
 - [Notebook AGENTS.md](../notebooks/AGENTS.md): working rules specific to that directory.
 - [Experiments README](../configs/experiments/README.md): how to create and validate experiment TOML files.
 - [Scripts README](../scripts/README.md): orientation for thin provider-specific launch adapters.
