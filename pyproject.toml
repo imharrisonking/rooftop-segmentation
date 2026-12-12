@@ -51,7 +51,7 @@ build-backend = "uv_build"
 module-name = "canopy"
 
 [tool.ruff]
-extend-exclude = [".worktrees", "notebooks/legacy"]
+extend-exclude = [".worktrees"]
 
 [tool.pytest.ini_options]
 markers = ["integration: requires a locally downloaded SpaceNet smoke subset"]

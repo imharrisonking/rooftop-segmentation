@@ -1,7 +1,7 @@
 # Canopy notebooks
 
-Use this directory to inspect data preparation, spatial splits and segmentation results interactively. New notebooks should start from the same inputs and saved outputs as the package workflow. Follow the [notebook setup](../README.md#development-setup) to launch JupyterLab.
+This directory is reserved for future interactive inspection of SpaceNet data preparation, spatial splits, model predictions, and solar-screening results. Notebooks should use the same prepared manifests, saved runs, and reusable package functions as the CLI; they should not become a second implementation of pipeline logic. Follow the [notebook setup](../README.md#development-setup) to launch JupyterLab.
 
-[`legacy/`](legacy/) contains the original Limehouse experiments, saved outputs, and historical environment files. The [experiment notes](../README.md#original-experiments) explain what the notebooks show and what they need to run. SpaceNet 2 development notebooks will sit directly under `notebooks/` as those workflows land.
+Read the [notebook guide](AGENTS.md) and relevant pages in the [project manual](../docs/CONTENTS.md) before adding a notebook. Keep downloaded data and run outputs in their ignored locations; commit a notebook only when it provides a reproducible inspection or explanation that belongs in the project.
 
 See the [project manual](../docs/CONTENTS.md) for how future notebook views relate to test evidence and reported results.
