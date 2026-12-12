@@ -42,15 +42,21 @@ def resolve_experiment_config_path(config_ref: str) -> Path:
     )
 
 
+DEFAULT_DATASET_NAME = "paris-full-1km"
+DEFAULT_AOI = "AOI_3_Paris"
+DEFAULT_PREPARED_DIR = "data/spacenet/prepared"
+DEFAULT_EXPERIMENT_CONFIG = "spacenet2-unet-baseline.toml"
+
+
 class DatasetConfig(Config):
     """Inputs for preparing a versioned SpaceNet 2 snapshot."""
 
-    dataset_name: str = "paris-full-1km"
-    aoi: str = "AOI_3_Paris"
+    dataset_name: str = DEFAULT_DATASET_NAME
+    aoi: str = DEFAULT_AOI
     images_dir: str
     labels_dir: str
-    prepared_dir: str = "data/spacenet/prepared"
-    experiment_config: str = "spacenet2-unet-baseline.toml"
+    prepared_dir: str = DEFAULT_PREPARED_DIR
+    experiment_config: str = DEFAULT_EXPERIMENT_CONFIG
     validation_fraction: float = DEFAULT_VALIDATION_FRACTION
     test_fraction: float = DEFAULT_TEST_FRACTION
     seed: int = DEFAULT_SEED
@@ -60,7 +66,7 @@ class DatasetConfig(Config):
 class TrainingConfig(Config):
     """Experiment recipe and optional stable run ID for training."""
 
-    experiment_config: str = "spacenet2-unet-baseline.toml"
+    experiment_config: str = DEFAULT_EXPERIMENT_CONFIG
     run_id: str | None = None
 
 

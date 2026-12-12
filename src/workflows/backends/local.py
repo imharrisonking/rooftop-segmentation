@@ -7,6 +7,10 @@ from pathlib import Path
 
 from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
 from workflows.backends import (
+    DEFAULT_DEVICE,
+    DEFAULT_RUNS_DIR,
+    BackendType,
+    DeviceType,
     EvaluationResult,
     EvaluationSplit,
     StagedDataset,
@@ -19,7 +23,12 @@ from workflows.backends import (
 class LocalBackend:
     """Execute Canopy training and evaluation directly on the local machine."""
 
-    def __init__(self, *, device: str = "cpu", runs_dir: Path = Path("runs")) -> None:
+    def __init__(
+        self,
+        *,
+        device: DeviceType = DEFAULT_DEVICE,
+        runs_dir: Path = DEFAULT_RUNS_DIR,
+    ) -> None:
         self.device = device
         self.runs_dir = runs_dir
 
@@ -42,7 +51,7 @@ class LocalBackend:
             dataset_name=dataset_name,
             local_manifest=resolved_manifest,
             execution_manifest=str(resolved_manifest),
-            backend="local",
+            backend=BackendType.LOCAL,
             uploaded=False,
         )
 
@@ -75,7 +84,7 @@ class LocalBackend:
         return read_training_result(
             run_dir,
             execution_run_path=str(run_dir),
-            backend="local",
+            backend=BackendType.LOCAL,
         )
 
     def evaluate(
@@ -122,5 +131,5 @@ class LocalBackend:
             report_path,
             execution_report_path=str(report_path),
             split=split,
-            backend="local",
+            backend=BackendType.LOCAL,
         )

@@ -2,7 +2,12 @@
 
 from dagster import AssetExecutionContext, MetadataValue, asset
 
-from workflows.backends import EvaluationResult, StagedDataset, TrainingResult
+from workflows.backends import (
+    EvaluationResult,
+    EvaluationSplit,
+    StagedDataset,
+    TrainingResult,
+)
 from workflows.config import EvaluationConfig
 from workflows.resources import ComputeResource
 
@@ -13,7 +18,7 @@ def _record_evaluation_metadata(
     """Attach evaluation metrics and artifact paths to the Dagster materialization."""
     context.add_output_metadata(
         {
-            "split": MetadataValue.text(result.split),
+            "split": MetadataValue.text(result.split.value),
             "snapshot_id": MetadataValue.text(result.snapshot_id),
             "iou": MetadataValue.float(result.iou),
             "dice": MetadataValue.float(result.dice),
@@ -22,7 +27,7 @@ def _record_evaluation_metadata(
             "loss": MetadataValue.float(result.loss),
             "report_path": MetadataValue.path(str(result.local_report_path)),
             "gallery_pages": MetadataValue.int(len(result.gallery_pages)),
-            "backend": MetadataValue.text(result.backend),
+            "backend": MetadataValue.text(result.backend.value),
         }
     )
 
@@ -39,7 +44,7 @@ def validation_evaluation(
     result = compute.evaluate(
         staged_dataset,
         trained_model,
-        split="validation",
+        split=EvaluationSplit.VALIDATION,
         gallery_count=config.gallery_count,
         gallery_seed=config.gallery_seed,
     )
@@ -67,7 +72,7 @@ def test_evaluation(
     result = compute.evaluate(
         staged_dataset,
         trained_model,
-        split="test",
+        split=EvaluationSplit.TEST,
         gallery_count=config.gallery_count,
         gallery_seed=config.gallery_seed,
     )

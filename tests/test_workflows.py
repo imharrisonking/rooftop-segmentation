@@ -11,7 +11,7 @@ import pytest
 from dagster import DagsterInstance, FilesystemIOManager
 
 from workflows import defs
-from workflows.backends import StagedDataset
+from workflows.backends import BackendType, DeviceType, EvaluationSplit, StagedDataset
 from workflows.backends.modal import ModalBackend
 from workflows.resources import ComputeResource
 
@@ -88,8 +88,8 @@ def test_train_and_validate_then_manual_test_job_offline_cpu(tmp_path: Path) -> 
     test_job = defs.resolve_job_def("evaluate_test_job")
 
     compute_resource = ComputeResource(
-        backend="local",
-        device="cpu",
+        backend=BackendType.LOCAL,
+        device=DeviceType.CPU,
         runs_dir=str(runs_dir),
     )
     io_manager = FilesystemIOManager(base_dir=str(io_dir))
@@ -283,8 +283,8 @@ def test_modal_backend_uploads_and_downloads_train_and_eval_artifacts(
         == (tmp_path / "runs" / "20261212T000000Z-spacenet2-unet-smoke").resolve()
     )
 
-    evaluated = backend.evaluate(staged, trained, split="validation")
-    assert evaluated.split == "validation"
+    evaluated = backend.evaluate(staged, trained, split=EvaluationSplit.VALIDATION)
+    assert evaluated.split is EvaluationSplit.VALIDATION
     assert evaluated.iou == pytest.approx(0.51)
     assert len(evaluated.gallery_pages) == 1
     assert len(downloads) == 2

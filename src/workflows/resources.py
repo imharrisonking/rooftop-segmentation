@@ -1,12 +1,17 @@
 """Dagster resource composing the configured Canopy execution backend."""
 
 from pathlib import Path
-from typing import Literal
 
 from dagster import ConfigurableResource
 
 from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
 from workflows.backends import (
+    DEFAULT_BACKEND,
+    DEFAULT_DEVICE,
+    DEFAULT_RUNS_DIR,
+    DEFAULT_VOLUME_NAME,
+    BackendType,
+    DeviceType,
     EvaluationResult,
     EvaluationSplit,
     ExecutionBackend,
@@ -22,20 +27,24 @@ class ComputeResource(ConfigurableResource):
     Attributes:
         backend: Execution target (``local`` or ``modal``).
         device: Local PyTorch device (``cpu``, ``mps``, or ``cuda``) when
-            ``backend == "local"``.
+            ``backend == BackendType.LOCAL``.
         runs_dir: Local parent directory for saved or downloaded run outputs.
-        volume_name: Persistent Modal Volume name when ``backend == "modal"``.
+        volume_name: Persistent Modal Volume name when
+            ``backend == BackendType.MODAL``.
     """
 
-    backend: Literal["local", "modal"] = "local"
-    device: Literal["cpu", "mps", "cuda"] = "cpu"
-    runs_dir: str = "runs"
-    volume_name: str = "canopy-spacenet"
+    backend: BackendType = DEFAULT_BACKEND
+    device: DeviceType = DEFAULT_DEVICE
+    runs_dir: str = str(DEFAULT_RUNS_DIR)
+    volume_name: str = DEFAULT_VOLUME_NAME
 
     def create_backend(self) -> ExecutionBackend:
         """Instantiate the configured execution backend."""
-        if self.backend == "local":
-            return LocalBackend(device=self.device, runs_dir=Path(self.runs_dir))
+        if self.backend is BackendType.LOCAL:
+            return LocalBackend(
+                device=self.device,
+                runs_dir=Path(self.runs_dir),
+            )
         from workflows.backends.modal import ModalBackend
 
         return ModalBackend(

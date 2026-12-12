@@ -31,7 +31,7 @@ def trained_model(
             "best_validation_iou": MetadataValue.float(result.best_validation_iou),
             "local_run_dir": MetadataValue.path(str(result.local_run_dir)),
             "execution_run_path": MetadataValue.text(result.execution_run_path),
-            "backend": MetadataValue.text(result.backend),
+            "backend": MetadataValue.text(result.backend.value),
         }
     )
     context.log.info(

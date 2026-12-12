@@ -14,12 +14,17 @@ import shutil
 import subprocess
 import tempfile
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
 import modal
 
 from canopy.evaluation.policy import DEFAULT_GALLERY_COUNT, DEFAULT_GALLERY_SEED
 from workflows.backends import (
+    DEFAULT_RUNS_DIR,
+    DEFAULT_VOLUME_NAME,
+    BackendType,
+    DeviceType,
     EvaluationResult,
     EvaluationSplit,
     StagedDataset,
@@ -28,14 +33,26 @@ from workflows.backends import (
     read_training_result,
 )
 
+
+class ModalAction(StrEnum):
+    """Supported standalone Modal CLI entrypoint actions."""
+
+    TRAIN = "train"
+    EVALUATE = "evaluate"
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 REMOTE_PROJECT_ROOT = Path("/root/canopy")
 REMOTE_CONFIG_ROOT = REMOTE_PROJECT_ROOT / "configs" / "experiments"
-VOLUME_NAME = "canopy-spacenet"
+VOLUME_NAME = DEFAULT_VOLUME_NAME
 VOLUME_ROOT = Path("/mnt/canopy")
 VOLUME = modal.Volume.from_name(VOLUME_NAME, version=2)
 PILOT_TRAIN_TIMEOUT_SECONDS = 50 * 60
 PILOT_EVALUATION_TIMEOUT_SECONDS = 10 * 60
+DEFAULT_MODAL_ACTION = ModalAction.TRAIN
+DEFAULT_MODAL_MANIFEST = "datasets/paris-train-v1/manifest.json"
+DEFAULT_MODAL_CONFIG = "spacenet2-unet-baseline.toml"
+DEFAULT_MODAL_SPLIT = EvaluationSplit.VALIDATION
 
 IMAGE = (
     modal.Image.debian_slim(python_version="3.15")
@@ -280,7 +297,7 @@ def train_remote(
     run_dir = train_model(
         manifest_path,
         config_path,
-        device_name="cuda",
+        device_name=DeviceType.CUDA,
         runs_dir=run_root,
         resume_checkpoint=resume_checkpoint,
         checkpoint_callback=persist_checkpoint,
@@ -336,7 +353,7 @@ def evaluate_remote(
     from canopy.training.engine import resolve_device
     from canopy.visualisation.training import render_prediction_gallery
 
-    if split not in {"validation", "test"}:
+    if split not in {EvaluationSplit.VALIDATION, EvaluationSplit.TEST}:
         raise ValueError("split must be 'validation' or 'test'")
     manifest_path = _relative_volume_path(manifest_relative_path)
     run_dir = _relative_volume_path(run_path_relative)
@@ -344,7 +361,7 @@ def evaluate_remote(
     report, examples = evaluate_checkpoint(
         manifest_path,
         run_dir / "best_model.pt",
-        device=resolve_device("cuda"),
+        device=resolve_device(DeviceType.CUDA),
         split=split,  # type: ignore[arg-type]
         gallery_count=gallery_count,
         gallery_seed=gallery_seed,
@@ -361,12 +378,12 @@ def evaluate_remote(
 
 @app.local_entrypoint()
 def main(
-    action: str = "train",
-    manifest: str = "datasets/paris-train-v1/manifest.json",
-    config: str = "spacenet2-unet-baseline.toml",
+    action: str = DEFAULT_MODAL_ACTION,
+    manifest: str = DEFAULT_MODAL_MANIFEST,
+    config: str = DEFAULT_MODAL_CONFIG,
     run_id: str = "",
     run_path: str = "",
-    split: str = "validation",
+    split: str = DEFAULT_MODAL_SPLIT,
     gallery_count: int = DEFAULT_GALLERY_COUNT,
     gallery_seed: int = DEFAULT_GALLERY_SEED,
 ) -> None:
@@ -386,13 +403,13 @@ def main(
         ValueError: If the action is invalid or evaluation lacks a run path.
         RuntimeError: If source code is dirty or lacks Git metadata.
     """
-    if action == "train":
+    if action == ModalAction.TRAIN:
         invocation_id = run_id or datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
         revision = _git_revision()
         print(f"Modal run ID: {invocation_id}")
         remote_run_path = train_remote.remote(manifest, config, invocation_id, revision)
         print(f"Run directory in Modal Volume: {remote_run_path}")
-    elif action == "evaluate":
+    elif action == ModalAction.EVALUATE:
         if not run_path:
             raise ValueError("--run-path is required for evaluation")
         report_path = evaluate_remote.remote(
@@ -409,7 +426,7 @@ class ModalBackend:
     def __init__(
         self,
         *,
-        runs_dir: Path = Path("runs"),
+        runs_dir: Path = DEFAULT_RUNS_DIR,
         volume_name: str = VOLUME_NAME,
     ) -> None:
         self.runs_dir = runs_dir
@@ -575,7 +592,7 @@ class ModalBackend:
             dataset_name=dataset_name,
             local_manifest=resolved_manifest,
             execution_manifest=remote_manifest,
-            backend="modal",
+            backend=BackendType.MODAL,
             uploaded=uploaded,
         )
 
@@ -611,7 +628,7 @@ class ModalBackend:
         return read_training_result(
             local_run_dir,
             execution_run_path=remote_run_path,
-            backend="modal",
+            backend=BackendType.MODAL,
         )
 
     def evaluate(
@@ -649,5 +666,5 @@ class ModalBackend:
             local_eval_dir / "metrics.json",
             execution_report_path=remote_report_path,
             split=split,
-            backend="modal",
+            backend=BackendType.MODAL,
         )

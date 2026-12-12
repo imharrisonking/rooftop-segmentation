@@ -86,7 +86,7 @@ def staged_dataset(
         {
             "dataset_name": MetadataValue.text(staged.dataset_name),
             "snapshot_id": MetadataValue.text(staged.snapshot_id),
-            "backend": MetadataValue.text(staged.backend),
+            "backend": MetadataValue.text(staged.backend.value),
             "uploaded": MetadataValue.bool(staged.uploaded),
             "execution_manifest": MetadataValue.text(staged.execution_manifest),
         }
